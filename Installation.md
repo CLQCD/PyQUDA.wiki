@@ -1,4 +1,5 @@
 ## Prerequisites
+
 - OpenMPI/MPICH2
 - Python >= 3.7
   - `cython>=3`
@@ -13,6 +14,7 @@
   - CUDA Toolkit >= 11
 
 ## Build and install QUDA
+
 ```bash
 git clone https://github.com/lattice/quda.git
 mkdir -p quda/build
@@ -30,6 +32,7 @@ popd
 The `QUDA_GPU_ARCH` term should be set to the architecture of your device. The default installation path of QUDA will be `/path/to/quda/build/usqcd`. PyQUDA will use this path then.
 
 ## Install CuPy or PyTorch
+
 PyQUDA requires `cupy` or `torch` to handle the data on GPU memory.
 
 Choose ONE OF the commands below depending on your CUDA toolkit version to install `cupy`.
@@ -47,6 +50,7 @@ python3 -m pip install "torch>=2"
 ```
 
 ## Install PyQUDA
+
 ```bash
 git clone --recursive https://github.com/CLQCD/PyQUDA.git
 pushd PyQUDA
