@@ -4,6 +4,7 @@
 - Python >= 3.7
   - `cython>=3`
   - `numpy`
+  - `mpi4py`
   - `cupy>=12` (optional)
   - `torch` (optional)
   - `mpi4py`
@@ -12,6 +13,8 @@
   - Git
   - GCC/Clang (supports C++17)
   - CUDA Toolkit >= 11
+
+For detailed instructions to set the environment, refer to https://github.com/CLQCD/PyQUDA/wiki/Environment.
 
 ## Build and install QUDA
 
