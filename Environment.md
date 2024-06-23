@@ -23,10 +23,10 @@ conda activate .venv
 
 ## Install prerequisites
 
-### [NumPy](https://numpy.org/) and [mpi4py](https://mpi4py.readthedocs.io/en/stable/)
+### [Cython](https://cython.org/), [NumPy](https://numpy.org/) and [mpi4py](https://mpi4py.readthedocs.io/en/stable/)
 
 ```bash
-pip install numpy mpi4py
+pip install cython numpy mpi4py
 ```
 
 ### [CuPy](https://cupy.dev/)
@@ -84,7 +84,7 @@ export ROCM_HOME=/path/to/dtk-23.10
 pip install .
 ```
 
-### [PyTorch](https://pytorch.org/)
+### [PyTorch](https://pytorch.org/) (Optional)
 
 `torch` is an alternative to `cupy`.
 ```bash
