@@ -1,6 +1,6 @@
 ## Module `pyquda`
 
-`pyquda` 
+`pyquda` is the major module of the project. It handles the MPI configuration to split the lattice.
 
 ## Module `pyquda.field`
 
@@ -34,7 +34,7 @@ gauge_data_backup = gauge.backup()
 gauge_copy = gauge.copy()
 ```
 
-`backend` is the package to store the `data` on the device memory. `location` can be used to identify where the `data` is actually stored now. `toDevice` and `toHost` class method will transfer the `data` between the host memory and the device memory.
+`backend` is the package to store the `data` on the device memory. `location` can be used to identify where the `data` is stored now. `toDevice` and `toHost` class methods will transfer the `data` between the host memory and the device memory.
 ```python
 print(gauge.backend)  # cupy
 print(gauge.location)  # cupy
@@ -44,9 +44,17 @@ gauge.toDevice()
 print(gauge.location)  # cupy
 ```
 
+All the data are stored in even-odd preconditioned format. `lexico()` is the method to get a `numpy.ndarray` copy of `data` but without even-odd preconditioning.
+```python
+print(gauge.data)  # (Nd, 2, Lt, Lz, Ly, Lx // 2, Nc, Nc)
+print(gauge.lexico().shape)  # (Nd, Lt, Lz, Ly, Lx, Nc, Nc)
+print(propagator.data)  # (2, Lt, Lz, Ly, Lx // 2, Ns, Ns Nc, Nc)
+print(propagator.lexico().shape)  # (Lt, Lz, Ly, Lx, Ns, Ns, Nc, Nc)
+```
+
 ### Data format in the lattice field
 
-Data in `data` class member could be a `numpy.ndarray`, `cupy.ndarray` or `torch.Tensor` depending on the backend you defined in `init` progress. The dtype shoule be `complex128` in most type of fields and `float64` in momentum and clover fields. All Dirac indices are calculated under DeGrand-Rossi basis of Dirac matrices.
+Data in `data` class member could be a `numpy.ndarray`, `cupy.ndarray`, or `torch.Tensor` depending on the backend you defined in the `init()` progress. The dtype should be `complex128` in most field types and `float64` in momentum and clover fields. All Dirac indices are calculated under the DeGrand-Rossi basis of Dirac matrices.
 
 The shapes of `data` in different fields are listed below.
 - `LatticeGauge.data`
@@ -64,10 +72,7 @@ The shapes of `data` in different fields are listed below.
 - `LatticeStaggeredPropagator.data`
   - `(2, Lt, Lz, Ly, Lx // 2, Nc, Nc)`, sink-source order, complex.
 
-### Pure gauge functions binded to `LatticeGauge`
-
-- `lexico()`
-  - Returns a `numpy.ndarray` copy of `LatticeField.data`, but without even-odd preconditioning.
+### Pure gauge functions bound to `LatticeGauge`
 
 - `covDev(x, covdev_mu)`
   - Applies the covariant derivative on `x` in direction `covdev_mu`. `x` should be `LatticeFermion`. 0/1/2/3 represent +x/+y/+z/+t and 4/5/6/7 represent -x/-y/-z/-t. The covariant derivative is defined as $\psi'(x)=U_\mu(x)\psi(x+\hat{\mu})$.
