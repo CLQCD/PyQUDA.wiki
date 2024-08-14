@@ -38,6 +38,24 @@ logger.error("This is ERROR", RuntimeError)
 logger.critical("This is CRITICAL", RuntimeError)
 ```
 
+### Submodule `pyquda`
+
+This is the main file to wrap up the QUDA functions. You **should not** call functions from this module directly unless you know what you are doing. QUDA parameter structs are also defined here, and it's not recommended to make such a struct by yourself.
+```python
+from pyquda import QudaInvertParam
+
+inv_param = QudaInvertParam()
+```
+
+### Submodule `enum_quda`
+
+This is basically a translation of QUDA's `enum_quda.h`. You can load `QUDA_XXX` enum from this submodule.
+```python
+from pyquda.enum_quda import QudaInverterType
+
+inv_param.inv_type = QudaInverterType.QUDA_CG_INVERTER
+``` 
+
 ### Additional notes
 `pyquda.setGPUID(gpuid: int)` is the function to manually bind GPUs with MPI ranks. If you need such a thing you should call this before `init()`.
 
@@ -269,3 +287,7 @@ print(numpy.load("weak_field.npy").shape)  # [Nd, Lt, Lz, Ly, Lx, Nc, Nc]
             iteration reachs the maximum number of steps defined by Nsteps
         stopWtheta: int
             0 for MILC criterion and 1 to use the theta value
+
+## Module `pyquda.core`
+
+Most useful functions in lattice QCD calculation are defined here.
