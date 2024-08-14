@@ -1,8 +1,28 @@
+- [Module `pyquda`](#module-pyquda)
+  - [Initialize MPI environment and QUDA](#initialize-mpi-environment-and-quda)
+  - [Get the MPI configuration](#get-the-mpi-configuration)
+  - [Print information, warnings, and errors with only one process by logger](#print-information-warnings-and-errors-with-only-one-process-by-logger)
+  - [Use QUDA's functions directly or get QUDA's parameter struct](#use-qudas-functions-directly-or-get-qudas-parameter-struct)
+  - [Use QUDA's enum](#use-qudas-enum)
+  - [Manually set the correspondence between GPUID and MPI rank](#manually-set-the-correspondence-between-gpuid-and-mpi-rank)
+- [Module `pyquda.field`](#module-pyqudafield)
+  - [Defining a lattice with class `LatticeInfo`](#defining-a-lattice-with-class-latticeinfo)
+  - [Data format in the lattice field](#data-format-in-the-lattice-field)
+  - [Read/write filed with field I/O functions](#readwrite-filed-with-field-io-functions)
+  - [Pure gauge functions bound to `LatticeGauge`](#pure-gauge-functions-bound-to-latticegauge)
+- [Module `pyquda.core`](#module-pyqudacore)
+  - [Get a Wilson fermion action](#get-a-wilson-fermion-action)
+  - [Get a clover fermion action](#get-a-clover-fermion-action)
+  - [Get a HISQ fermion action](#get-a-hisq-fermion-action)
+  - [Get a source](#get-a-source)
+  - [Add a phase to the source](#add-a-phase-to-the-source)
+  - [Get the propagator by inversion](#get-the-propagator-by-inversion)
+
 ## Module `pyquda`
 
 This module handles the MPI configuration to split the lattice, the backend, and the device information.
 
-### Initialization
+### Initialize MPI environment and QUDA
 The `init()` function initializes the QUDA library to perform lattice QCD calculations on GPUs. You should set the grid to let QUDA know how to split the lattice. The following code defines a grid with size `Gx, Gy, Gz, Gt = 1, 1, 1, 2`, which means we use 2 GPUs to split the lattice into 2 parts in the t direction.
 ```python
 from pyquda import init
@@ -13,7 +33,7 @@ init([1, 1, 1, 2])
 
 **CAUTION: Initialization should be performed before any operation in PyQUDA.**
 
-### MPI configuration
+### Get the MPI configuration
 There are some functions to get the MPI configuration.
 - `getMPIComm()`
 - `getMPISize()`
@@ -25,7 +45,7 @@ There are some functions to get the MPI configuration.
 - `getGPUID()`
 - `getCUDAComputeCapability()`
 
-### Logger
+### Print information, warnings, and errors with only one process by logger
 `pyquda` provides a logger to make sure output or error will only be printed once. The logging level is the same as in `logging` package.
 ```python
 from pyquda import getLogger
@@ -38,25 +58,26 @@ logger.error("This is ERROR", RuntimeError)
 logger.critical("This is CRITICAL", RuntimeError)
 ```
 
-### Submodule `pyquda`
+### Use QUDA's functions directly or get QUDA's parameter struct
 
-This is the main file to wrap up the QUDA functions. You **should not** call functions from this module directly unless you know what you are doing. QUDA parameter structs are also defined here, and it's not recommended to make such a struct by yourself.
+QUDA's functions and parameter struct are stored in submodule `pyquda.pyquda`, which is the main file to wrap up the QUDA functions. You **should not** call functions from this module directly unless you know what you are doing. QUDA parameter structs are also defined here, and it's not recommended to make such a struct by yourself.
 ```python
 from pyquda import QudaInvertParam
 
 inv_param = QudaInvertParam()
 ```
 
-### Submodule `enum_quda`
+### Use QUDA's enum
 
-This is basically a translation of QUDA's `enum_quda.h`. You can load `QUDA_XXX` enum from this submodule.
+QUDA's enum are stored in submodule `pyquda.enum_quda`, which is basically a translation of QUDA's `enum_quda.h`.
 ```python
 from pyquda.enum_quda import QudaInverterType
 
 inv_param.inv_type = QudaInverterType.QUDA_CG_INVERTER
 ``` 
 
-### Additional notes
+### Manually set the correspondence between GPUID and MPI rank
+
 `pyquda.setGPUID(gpuid: int)` is the function to manually bind GPUs with MPI ranks. If you need such a thing you should call this before `init()`.
 
 A default lattice can be initialized within `init()`. See [Class `LatticeInfo`](#class-latticeinfo) section for more details.
@@ -65,7 +86,7 @@ A default lattice can be initialized within `init()`. See [Class `LatticeInfo`](
 
 This module defines the classes to store the process-specific data on GPUs. Many pure gauge functions are bound to the `LatticeGauge` class for convenience.
 
-### Class `LatticeInfo`
+### Defining a lattice with class `LatticeInfo`
 
 This class handles the information to construct a lattice with multiple processes. It defines the size of the lattice and the grid to split the lattice. It also handles the extra information to define the lattice (the t-boundary and the anisotropy).
 
@@ -146,7 +167,7 @@ The shapes of `data` in different fields are listed below.
 - `LatticeStaggeredPropagator.data`
   - `(2, Lt, Lz, Ly, Lx // 2, Nc, Nc)`, sink-source order, complex.
 
-### Field I/O
+### Read/write filed with field I/O functions
 
 The I/O functions to read/write fields from/to the hard drive are defined in the `pyquda.utils.io` module.
 
@@ -291,3 +312,118 @@ print(numpy.load("weak_field.npy").shape)  # [Nd, Lt, Lz, Ly, Lx, Nc, Nc]
 ## Module `pyquda.core`
 
 Most useful functions in lattice QCD calculation are defined here.
+
+### Get a Wilson fermion action
+
+You can generate a clover fermion action by calling `getWilson()`.
+```python
+from pyquda.core import getWilson
+
+xi_0, nu = 2.464, 0.95
+kappa = 0.125
+mass = 1 / (2 * kappa) - 4
+
+latt_info = LatticeInfo([4, 4, 4, 8], t_boundary=-1, anisotropy=xi_0 / nu)
+wilson_dirac = getWilson(latt_info, mass=mass, tol=1e-12, maxiter=1000)
+```
+The code above defines a Wilson fermion action with a specific mass on an anisotropic lattice. `tol` and `maxiter` are used to control the iterative solver. The default solver for Wilson action is BiCGStab.
+
+Multigrid will be enabled if the `multigrid` parameter is set to the blocking dimensions for multigrid algorithm.
+```python
+wilson_dirac = getWilson(latt_info, mass=mass, tol=1e-12, maxiter=1000, multigrid=[[4, 4, 4, 4], [4, 4, 4, 4]])
+```
+The code above creates a 2-level multigrid preconditioner for the Wilson action.
+
+### Get a clover fermion action
+
+You can generate a clover fermion action by calling `getClover()`.
+```python
+from pyquda.core import getClover
+
+xi_0, nu = 2.464, 0.95
+kappa = 0.115
+mass = 1 / (2 * kappa) - 4
+coeff = 1.17
+coeff_r, coeff_t = 0.91, 1.07
+
+latt_info = LatticeInfo([4, 4, 4, 8], t_boundary=-1, anisotropy=xi_0 / nu)
+clover_dirac = getClover(latt_info, mass=mass, tol=1e-12, maxiter=1000, xi_0=xi_0, clover_csw_t=coeff_t, clover_csw_r=coeff_r)
+```
+The code above defines a clover fermion action with specific mass and clover coefficient on an anisotropic lattice. The definitions of `clover_csw_t` and `clover_csw_r` are the same as `clovCoeffT` and `clovCoeffR` in Chroma. `tol` and `maxiter` are used to control the iterative solver. The default solver for clover action is BiCGStab.
+
+Multigrid will be enabled if the `multigrid` parameter is set to the blocking dimensions for multigrid algorithm.
+```python
+clover_dirac = getClover(latt_info, mass=mass, tol=1e-12, maxiter=1000, xi_0=xi_0, clover_csw_t=coeff_t, clover_csw_r=coeff_r, multigrid=[[4, 4, 4, 4], [4, 4, 4, 4]])
+```
+The code above creates a 2-level multigrid preconditioner for the Clover action.
+
+### Get a HISQ fermion action
+
+You can generate an HISQ fermion action by calling `getHISQ()`.
+```python
+from pyquda.core import getHISQ
+
+mass = 0.0102
+
+hisq_dirac = getHISQ(latt_info, mass=mass, tol=1e-12, maxiter=1000, tadpole_coeff=1.0, naik_epsilon=0.0)
+```
+The code above defines a HISQ fermion action with specific mass and tadpole/naik improvement on an isotropic lattice. `tol` and `maxiter` are used to control the iterative solver. The default solver for HISQ action is CG. The staggered phase is defined as the MILC convention.
+
+Multigrid for HISQ action is unavailable for now. We are testing the parameters to get a good preconditioner.
+
+### Get a source
+
+Utilities to generate specific sources are defined in the submodule `pyquda.utils.source`.
+```python
+from pyquda.utils.source import source
+
+point_source = source12(latt_info, source_type="point", t_srce=[0, 0, 0, 0])
+```
+We generated a point source at `x, y, z, t = 0, 0, 0, 0` through the `source12()` function (12 means $N_s\times Nc=12$). The `source_type` could be `"point"`, `"wall"` or `"volume"`. The returned value is a `LatticePropagator`. If you want to get a source for staggered fermion action, you should call `source3()` instead.
+
+The form required by the `t_srce` parameter varies depending on the `source_type`:
+- `"point"`: A list of int `[x, y, z, t]`
+- `"wall"`: A int `t`
+- `"volume"`: Will not use it
+
+### Add a phase to the source
+
+Phases are often used in contraction and source. `pyquda.utils.phase` defines the momentum phase and the grid phase.
+
+```python
+from pyquda.utils.phase import MomentumPhase, GridPhase
+
+momentum_phase = MomentumPhase(latt_info).getPhase([1, 2, 3])
+grid_phase = GridPhase(latt_info, stride=[2, 2, 2, 2]).getPhase([1, 1, 1, 1])
+```
+Here we get a momentum phase with three-momentum `nx, ny, nz = 1, 2, 3`. The number is the momentum mode defined on the lattice: $p_i=\frac{2\pi n_i}{L_i}$. The `MomentumPhase` accepts the four-momentum. We also get a grid phase which fills the lattice every 2 lattice sites starting from coord 1 in all four directions.
+
+If we want to get a momentum source of momentum mode `[1, 2, 3]` at time 4, we can use `"wall"` as the source type and then pass the momentum phase to the `source_phase` parameter.
+```python
+momentum_source = source(latt_info, source_type="wall", t_srce=4, source_phase=momentum_phase)
+```
+
+If we want to get a grid source with the momentum phase at every all-odd coordinates, we can use `"volume"` as the source type and then pass the product of the momentum phase and the grid phase to the `source_phase` parameter.
+```python
+momentum_source = source(latt_info, source_type="volume", t_srce=None, source_phase=momentum_phase * grid_phase)
+```
+
+### Get the propagator by inversion
+
+`invert()` and `invertStaggered()` are used to perform the inversion and return the propagator.
+```python
+wilson_dirac.loadGauge(gauge)
+wilson_propag = core.invert(wilson_dirac, source_type="point", [0, 0, 0, 0])
+
+hisq_dirac.loadGauge(gauge)
+hisq_propag = core.invertStaggered(hisq_dirac, source_type="point", t_srce=[0, 0, 0, 0])
+```
+Here we perform the inversion on a point source with predefined fermion actions. `invert()` and `invertStaggered()` accept extra arguments to generate a source, see [Get a source](#get-a-source) for details.
+
+Also, you can get the propagator based on an existing propagator, which could be the source generated before or a sequential source.
+```python
+wilson_seq_propag = core.invertPropagator(wilson_dirac, point_source)
+
+hisq_seq_propag = core.invertStaggeredPropagator(hisq_dirac, hisq_propag.timeslice(4))
+```
+We perform the inversion on the point source with the Wilson action and on the previous propagators at time 4 with the HISQ action.
