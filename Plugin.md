@@ -106,7 +106,7 @@ def gwu_build_hw_eigen(hw_eignum: int, hw_eigprec: float, hw_extra_krylov: int, 
 def gwu_invert_overlap(propag_in: NDArray, source_in: NDArray, num_mass: int, masses: NDArray[float64], tol: float, maxiter: int, one_minus_half_d: int, mode: int) -> None: ...
 ```
 
-Then you can use functions from `libgwu.so`. We recommand to build a pure Python file for better user interface. You can check [pygwu](./pyquda_plugins/pygwu/__init__.py) as an example.
+Then you can use functions from `libgwu.so`. We recommand to build a pure Python file for better user interface. You can check [pygwu](https://github.com/CLQCD/PyQUDA/blob/master/pyquda_plugins/pygwu/__init__.py) as an example.
 
 ## Limitations
 
