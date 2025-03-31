@@ -80,7 +80,7 @@ index d12de78c3..8c9ac830a 100644
 Build and install CuPy from source
 ```bash
 export CUPY_INSTALL_USE_HIP=1
-export ROCM_HOME=/path/to/dtk-23.10
+export ROCM_HOME=/path/to/dtk-25.04
 pip install .
 ```
 

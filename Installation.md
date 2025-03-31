@@ -1,18 +1,17 @@
 ## Prerequisites
 
 - OpenMPI/MPICH2
-- Python >= 3.7
-  - `cython>=3`
+- Python>=3.7
+  - `Cython`
   - `numpy`
   - `mpi4py`
   - `cupy>=12` (optional)
-  - `torch` (optional)
-  - `mpi4py`
+  - `torch>=2` (optional)
 - QUDA
-  - CMake >= 3.18
+  - CMake>=3.18
   - Git
-  - GCC/Clang (supports C++17)
-  - CUDA Toolkit >= 11
+  - GCC>=7 / Clang>=5 (supports C++17)
+  - CUDA-Toolkit>=11
 
 For detailed instructions to set the environment, refer to https://github.com/CLQCD/PyQUDA/wiki/Environment.
 
@@ -22,17 +21,18 @@ For detailed instructions to set the environment, refer to https://github.com/CL
 git clone https://github.com/lattice/quda.git
 mkdir -p quda/build
 pushd quda/build
-cmake .. -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_BUILD_TYPE=RELEASE \
-    -DQUDA_GPU_ARCH=sm_60 -DQUDA_MPI=ON \
-    -DQUDA_COVDEV=ON -DQUDA_LAPLACE=ON -DQUDA_MULTIGRID=ON \
-    -DQUDA_CLOVER_DYNAMIC=OFF -DQUDA_CLOVER_RECONSTRUCT=OFF \
-    -DQUDA_DIRAC_CLOVER_HASENBUSCH=OFF -DQUDA_DIRAC_DOMAIN_WALL=OFF \
-    -DQUDA_DIRAC_TWISTED_CLOVER=OFF -DQUDA_DIRAC_TWISTED_MASS=OFF \
-    -DQUDA_DIRAC_NDEG_TWISTED_CLOVER=OFF -DQUDA_DIRAC_NDEG_TWISTED_MASS=OFF
+export GPU_ARCH=sm_60
+cmake -DCMAKE_BUILD_TYPE=RELEASE \
+    -DQUDA_GPU_ARCH=${GPU_ARCH} -DQUDA_MPI=ON \
+    -DQUDA_COVDEV=ON -DQUDA_MULTIGRID=ON \
+    -DQUDA_DIRAC_DEFAULT_OFF=ON \
+    -DQUDA_DIRAC_WILSON=ON -DQUDA_DIRAC_CLOVER=ON \
+    -DQUDA_DIRAC_STAGGERED=ON -DQUDA_DIRAC_LAPLACE=ON \
+    -DQUDA_CLOVER_DYNAMIC=OFF -DQUDA_CLOVER_RECONSTRUCT=OFF
 cmake --build . -j32 && cmake --install .
 popd
 ```
-The `QUDA_GPU_ARCH` term should be set to the architecture of your device. The default installation path of QUDA will be `/path/to/quda/build/usqcd`. PyQUDA will use this path then.
+The `GPU_ARCH` environ should be set to the architecture of your device. The default installation path of QUDA will be `/path/to/quda/build/usqcd`. We will use this path then.
 
 ## Install CuPy or PyTorch
 

@@ -1,4 +1,4 @@
-## `pyquda`
+## `pyquda_comm`
 
 ### `def getRankFromCoord(coord: List[int], grid: List[int]) -> int`
 
@@ -20,27 +20,25 @@
 
 ### `def getGridCoord() -> List[int]`
 
-### `def setDefaultLattice(latt_size: List[int], t_boundary: Literal[1, -1], anisotropy: float)`
-
-### `def getDefaultLattice() -> LatticeInfo`
-
-### `def setGPUID(gpuid: int)`
-
-### `def getGPUID() -> int`
+### `def getCUDADevice() -> int`
 
 ### `def getCUDABackend() -> Literal["numpy", "cupy", "torch"]`
 
-### `def setCUDAComputeCapability(major: int, minor: int)`
-
 ### `def getCUDAComputeCapability() -> _ComputeCapability`
-
-### `def getSublatticeSize(latt_size: List[int]) -> List[int]`
 
 ### `def readMPIFile( filename: str, dtype: str, offset: int, shape: Sequence[int], axes: Sequence[int]) -> numpy.ndarray`
 
 ### `def writeMPIFile(filename: str, dtype: str, offset: int, shape: Sequence[int], axes: Sequence[int], buf: numpy.ndarray)`
 
-## `pyquda.field`
+### `def getSublatticeSize(latt_size: List[int]) -> List[int]`
+
+## `pyquda`
+
+### `def setDefaultLattice(latt_size: List[int], t_boundary: Literal[1, -1], anisotropy: float)`
+
+### `def getDefaultLattice() -> LatticeInfo`
+
+## `pyquda_comm.field`
 
 ### `def lexico(data: numpy.ndarray, axes: List[int], dtype=None) -> numpy.ndarray`
 

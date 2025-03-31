@@ -6,4 +6,6 @@
 
 - [Documentation](https://github.com/CLQCD/PyQUDA/wiki/Documentation)
 
+- [Plugin](https://github.com/CLQCD/PyQUDA/wiki/Plugin)
+
 - [Python API](https://github.com/CLQCD/PyQUDA/wiki/Python-API)

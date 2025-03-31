@@ -42,7 +42,7 @@ There are some functions to get the MPI configuration.
 - `getGridCoord()`
 - `getCUDABackend()`
 - `isHIP()`
-- `getGPUID()`
+- `getCUDADevice()`
 - `getCUDAComputeCapability()`
 
 ### Print information, warnings, and errors with only one process by logger

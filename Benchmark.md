@@ -4,10 +4,7 @@ Download and save the configuration files in a directory named `ensemble`.
 ## Run the benchmark
 Create a file `benchmark.py` with the content
 ```python
-from pyquda import core
-from pyquda.utils import io
-from pyquda.dirac import setPrecision
-from pyquda.field import LatticeInfo
+from pyquda_utils import core, io
 
 ensemble = {
     "C24P29": {
@@ -82,8 +79,7 @@ def benchmark(name, cuda, sloppy, precondition):
     ms = info["mass_s"]
     cfg = info["cfg"]
 
-    setPrecision(cuda=cuda, sloppy=sloppy, precondition=precondition)
-    latt_info = LatticeInfo([Ls, Ls, Ls, Lt], -1, 1.0)
+    latt_info = core.LatticeInfo([Ls, Ls, Ls, Lt], -1, 1.0)
 
     gauge = io.readChromaQIOGauge(
         f"./ensemble/{name}/beta{beta:.02f}_mu{mu:.04f}_ms{ms:.04f}_L{Ls}x{Lt}_cfg_{cfg}.lime"
@@ -98,6 +94,7 @@ def benchmark(name, cuda, sloppy, precondition):
         clover_coeff_t=info["clover_coeff"],
         multigrid=info["multigrid"],
     )
+    dirac_l.setPrecision(cuda=cuda, sloppy=sloppy, precondition=precondition)
     dirac_l.loadGauge(gauge)
     core.invert(dirac_l, "wall", 0)
     dirac_l.destroy()
@@ -109,6 +106,7 @@ def benchmark(name, cuda, sloppy, precondition):
         maxiter=info["maxiter"],
         clover_coeff_t=info["clover_coeff"],
     )
+    dirac_s.setPrecision(cuda=cuda, sloppy=sloppy, precondition=precondition)
     dirac_s.loadGauge(gauge)
     core.invert(dirac_s, "wall", 0)
     dirac_s.destroy()
