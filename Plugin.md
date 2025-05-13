@@ -4,94 +4,105 @@ PyQUDA can build Cython warpper files from a C header file.
 
 ## Example
 
-Consider that we want to expose some functions declaried in `interface_overlap_inverter.h`, and the definitions are compiled into a shared library `libgwu.so`. We have the path for the header `GWU_INCLUDE_PATH` and the library `GWU_LIBRARY_PATH`.
+We use the [contract](https://github.com/CLQCD/contract) plugin as an example.
 
-`interface_overlap_inverter.h` looks like:
+Consider that we want to expose some functions declaried in [`contract.h`](https://github.com/CLQCD/contract/blob/master/include/contract.h), and the definitions are compiled into a shared library `libcontract.so`.
+
+First, we need to compile the shared library.
+```bash
+git clone https://github.com/CLQCD/contract
+cd contract
+mkdir -p build
+cd build
+cmake .. -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$(pwd)/install -DGPU_ARCH=60
+cmake --build . -j8 && cmake --install .
+cd ../..
+```
+
+And we want to expose functions declared in `contract.h`:
 ```cpp
 #pragma once
+
+#include "contract_define.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-void gwu_init_machine(const int *latt_size);
-void gwu_shutdown_machine(void);
-void gwu_build_hw(const void *links_in, double kappa);
-void gwu_load_hw_eigen(int hw_eignum, double hw_eigprec, const double _Complex *hw_eigvals, const void **hw_eigvecs);
-void gwu_build_ov(double ov_poly_prec, int ov_use_fp32);
-void gwu_load_ov_eigen(int ov_eignum, double ov_eigprec, const double _Complex *ov_eigvals, const void **ov_eigvecs);
-void gwu_build_hw_eigen(int hw_eignum, double hw_eigprec, int hw_extra_krylov, int maxiter, int chebyshev_order,
-                        double chebyshev_cut, int iseed);
-void gwu_invert_overlap(void **propag_in, const void **source_in, int num_mass, double *masses, double tol,
-                        int maxiter, int one_minus_half_d, int mode);
+typedef enum {
+  IK_JL_MN,
+  IK_JN_ML,
+  IL_JK_MN,
+  IL_JN_MK,
+  IN_JK_ML,
+  IN_JL_MK,
+} BaryonContractType;
+
+void init(int device);
+void baryon_two_point(void *correl, void *propag_i, void *propag_j, void *propag_m, BaryonContractType contract_type,
+                      unsigned long volume, int gamma_ij, int gamma_kl, int gamma_mn);
+void proton(void *correl, void *propag_i, void *propag_j, void *propag_m, int contract_type, unsigned long volume,
+            int gamma_ij, int gamma_kl, int gamma_mn);
 
 #ifdef __cplusplus
 }
 #endif
 ```
 
-After installing PyQUDA-Utils by `pip install pyquda-utils`, you can use the following command to build the plugin to wrap `libgwu.so`:
+After installing PyQUDA-Utils by `pip install pyquda-utils`, you can use the following command to build the plugin to wrap `libcontract.so`:
 ```bash
-python3 -m pyquda_plugins -l gwu -i interface_overlap_inverter.h -L $GWU_LIBRARY_PATH -I $GWU_INCLUDE_PATH
+cd contract/build
+python -m pyquda_plugins -i contract.h -l contract -I $(pwd)/install/include -L $(pwd)/install/lib
 ```
-`pyquda_plugins` will build Cython source files `gwu.pxd`, `_pygwu.pyx` along with the stub file `_pygwu.pyi` and then compile them into `pyquda_plugins.pygwu._pygwu` module. Arguments of C basic type will be transfered from corresponding Python objects as input, and pointers will be converted from `numpy.ndarray`, `cupy.ndarray` or `torch.Tensor`.
+`pyquda_plugins` will build Cython source files `contract.pxd`, `_pycontract.pyx` along with the stub file `_pycontract.pyi` and then compile them into `pyquda_plugins.pycontract._pycontract` module. Arguments of C basic type will be transferred from corresponding Python objects as input, and pointers will be converted from `numpy.ndarray`, `cupy.ndarray` or `torch.Tensor`.
 
-`gwu.pxd`:
+`contract.pxd`:
 ```python
-cdef extern from "interface_overlap_inverter.h":
-    void gwu_init_machine(const int *latt_size)
-    void gwu_shutdown_machine()
-    void gwu_build_hw(const void *links_in, double kappa)
-    void gwu_load_hw_eigen(int hw_eignum, double hw_eigprec, const double complex *hw_eigvals, const void **hw_eigvecs)
-    void gwu_build_ov(double ov_poly_prec, int ov_use_fp32)
-    void gwu_load_ov_eigen(int ov_eignum, double ov_eigprec, const double complex *ov_eigvals, const void **ov_eigvecs)
-    void gwu_build_hw_eigen(int hw_eignum, double hw_eigprec, int hw_extra_krylov, int maxiter, int chebyshev_order, double chebyshev_cut, int iseed)
-    void gwu_invert_overlap(void **propag_in, const void **source_in, int num_mass, double *masses, double tol, int maxiter, int one_minus_half_d, int mode)
+cdef extern from "contract.h":
+    ctypedef enum BaryonContractType:
+        pass
+
+    void init(int device)
+    void baryon_two_point(void *correl, void *propag_i, void *propag_j, void *propag_m, BaryonContractType contract_type, unsigned long volume, int gamma_ij, int gamma_kl, int gamma_mn)
+    void proton(void *correl, void *propag_i, void *propag_j, void *propag_m, int contract_type, unsigned long volume, int gamma_ij, int gamma_kl, int gamma_mn)
 ```
 
-`_pygwu.pyx`:
+`_pycontract.pyx`:
 ```python
+from enum import IntEnum
 from libcpp cimport bool
 from numpy cimport ndarray
 from pyquda_comm.pointer cimport Pointer, _NDArray
-cimport gwu
+cimport contract
+
+class BaryonContractType(IntEnum):
+    IK_JL_MN = 0
+    IK_JN_ML = 1
+    IL_JK_MN = 2
+    IL_JN_MK = 3
+    IN_JK_ML = 4
+    IN_JL_MK = 5
 
 
-def gwu_init_machine(ndarray[int, ndim=1] latt_size):
-    _latt_size = _NDArray(latt_size)
-    gwu.gwu_init_machine(<const int *>_latt_size.ptr)
+def init(int device):
+    contract.init(device)
 
-def gwu_shutdown_machine():
-    gwu.gwu_shutdown_machine()
+def baryon_two_point(correl, propag_i, propag_j, propag_m, contract.BaryonContractType contract_type, unsigned long volume, int gamma_ij, int gamma_kl, int gamma_mn):
+    _correl = _NDArray(correl, 1)
+    _propag_i = _NDArray(propag_i, 1)
+    _propag_j = _NDArray(propag_j, 1)
+    _propag_m = _NDArray(propag_m, 1)
+    contract.baryon_two_point(<void *>_correl.ptr, <void *>_propag_i.ptr, <void *>_propag_j.ptr, <void *>_propag_m.ptr, contract_type, volume, gamma_ij, gamma_kl, gamma_mn)
 
-def gwu_build_hw(links_in, double kappa):
-    _links_in = _NDArray(links_in, 1)
-    gwu.gwu_build_hw(<const void *>_links_in.ptr, kappa)
-
-def gwu_load_hw_eigen(int hw_eignum, double hw_eigprec, ndarray[double complex, ndim=1] hw_eigvals, hw_eigvecs):
-    _hw_eigvals = _NDArray(hw_eigvals)
-    _hw_eigvecs = _NDArray(hw_eigvecs, 2)
-    gwu.gwu_load_hw_eigen(hw_eignum, hw_eigprec, <const double complex *>_hw_eigvals.ptr, <const void **>_hw_eigvecs.ptrs)
-
-def gwu_build_ov(double ov_poly_prec, int ov_use_fp32):
-    gwu.gwu_build_ov(ov_poly_prec, ov_use_fp32)
-
-def gwu_load_ov_eigen(int ov_eignum, double ov_eigprec, ndarray[double complex, ndim=1] ov_eigvals, ov_eigvecs):
-    _ov_eigvals = _NDArray(ov_eigvals)
-    _ov_eigvecs = _NDArray(ov_eigvecs, 2)
-    gwu.gwu_load_ov_eigen(ov_eignum, ov_eigprec, <const double complex *>_ov_eigvals.ptr, <const void **>_ov_eigvecs.ptrs)
-
-def gwu_build_hw_eigen(int hw_eignum, double hw_eigprec, int hw_extra_krylov, int maxiter, int chebyshev_order, double chebyshev_cut, int iseed):
-    gwu.gwu_build_hw_eigen(hw_eignum, hw_eigprec, hw_extra_krylov, maxiter, chebyshev_order, chebyshev_cut, iseed)
-
-def gwu_invert_overlap(propag_in, source_in, int num_mass, ndarray[double, ndim=1] masses, double tol, int maxiter, int one_minus_half_d, int mode):
-    _propag_in = _NDArray(propag_in, 2)
-    _source_in = _NDArray(source_in, 2)
-    _masses = _NDArray(masses)
-    gwu.gwu_invert_overlap(<void **>_propag_in.ptrs, <const void **>_source_in.ptrs, num_mass, <double *>_masses.ptr, tol, maxiter, one_minus_half_d, mode)
+def proton(correl, propag_i, propag_j, propag_m, int contract_type, unsigned long volume, int gamma_ij, int gamma_kl, int gamma_mn):
+    _correl = _NDArray(correl, 1)
+    _propag_i = _NDArray(propag_i, 1)
+    _propag_j = _NDArray(propag_j, 1)
+    _propag_m = _NDArray(propag_m, 1)
+    contract.proton(<void *>_correl.ptr, <void *>_propag_i.ptr, <void *>_propag_j.ptr, <void *>_propag_m.ptr, contract_type, volume, gamma_ij, gamma_kl, gamma_mn)
 ```
 
-`_pygwu.pyi`:
+`_pycontract.pyi`:
 ```python
 from numpy import int32, float64, complex128
 from numpy.typing import NDArray
@@ -106,7 +117,7 @@ def gwu_build_hw_eigen(hw_eignum: int, hw_eigprec: float, hw_extra_krylov: int, 
 def gwu_invert_overlap(propag_in: NDArray, source_in: NDArray, num_mass: int, masses: NDArray[float64], tol: float, maxiter: int, one_minus_half_d: int, mode: int) -> None: ...
 ```
 
-Then you can use functions from `libgwu.so`. We recommand to build a pure Python file for better user interface. You can check [pygwu](https://github.com/CLQCD/PyQUDA/blob/master/pyquda_plugins/pygwu/__init__.py) as an example.
+Then you can use functions from `libcontract.so` in Python. We recommend to build a pure Python file for better user interface. You can check [pycontract](https://github.com/CLQCD/PyQUDA/blob/master/pyquda_plugins/pycontract/__init__.py) as an example.
 
 ## Limitations
 
