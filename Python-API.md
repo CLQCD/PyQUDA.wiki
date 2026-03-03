@@ -1,241 +1,462 @@
+# Python API Reference
+
+> This page lists the public Python API of the `pyquda_core` package (`pyquda` and `pyquda_comm` modules).
+> For high-level utility functions, see [Documentation](Documentation).
+
+---
+
+## Table of Contents
+
+- [pyquda_comm](#pyquda_comm)
+  - [Grid & Device Initialization](#grid--device-initialization)
+  - [State Query](#state-query)
+  - [Grid Utilities](#grid-utilities)
+  - [MPI I/O](#mpi-io)
+  - [File Header Utilities](#file-header-utilities)
+- [pyquda_comm.field](#pyquda_commfield)
+  - [Data Layout Functions](#data-layout-functions)
+  - [LatticeInfo & LexicoInfo](#latticeinfo--lexicoinfo)
+  - [BaseField (Common Interface)](#basefield-common-interface)
+  - [Field Class Hierarchy](#field-class-hierarchy)
+  - [LatticeGauge](#latticegauge)
+  - [LatticeRotation](#latticerotation)
+  - [LatticeMom](#latticemom)
+  - [LatticePropagator & LatticeStaggeredPropagator](#latticepropagator--latticestaggeredpropagator)
+  - [Other Field Types](#other-field-types)
+- [pyquda](#pyquda-1)
+  - [Initialization](#initialization)
+
+---
+
 ## `pyquda_comm`
 
-### `def getRankFromCoord(coord: List[int], grid: List[int]) -> int`
+### Grid & Device Initialization
 
-### `def getCoordFromRank(rank: int, grid: List[int]) -> List[int]`
+```python
+def initGrid(
+    grid_map: GridMapType = "default",
+    grid_size: Optional[Sequence[int]] = None,
+    latt_size: Optional[Sequence[int]] = None,
+    evenodd: bool = True,
+)
+```
+Initialize the MPI grid topology. `GridMapType` can be `"default"`, `"t_major"`, `"x_major"`, `"minimize"`, `"shared"`, or `"dist_graph"`.
 
-### `def init(grid_size: List[int] = None, latt_size: List[int] = None, t_boundary: Literal[1, -1] = None, anisotropy: float = None, backend: Literal["numpy", "cupy", "torch"] = "cupy", **kwargs)`
+```python
+def initDevice(
+    backend: BackendType = "numpy",
+    backend_target: BackendTargetType = "cuda",
+    device: int = -1,
+    enable_mps: bool = False,
+)
+```
+Initialize the compute backend and GPU device. `BackendType` can be `"numpy"`, `"cupy"`, `"torch"`, or `"dpnp"`.
 
-### `def getLogger() -> _MPILogger`
+### State Query
 
-### `def setLoggerLevel(level: int)`
+| Function | Return Type | Description |
+|---|---|---|
+| `isGridInitialized()` | `bool` | Check whether the MPI grid has been initialized |
+| `isDeviceInitialized()` | `bool` | Check whether the compute device has been initialized |
+| `getLogger()` | `_MPILogger` | Get the MPI-aware logger |
+| `setLoggerLevel(level)` | `None` | `level`: `"debug"`, `"info"`, `"warning"`, `"error"`, `"critical"` |
+| `getMPIComm()` | `MPI.Intracomm` | Return the MPI communicator |
+| `getMPISize()` | `int` | Return the total number of MPI processes |
+| `getMPIRank()` | `int` | Return the current MPI rank |
+| `getGridMap()` | `GridMapType` | Return the current grid mapping type |
+| `getGridSize()` | `List[int]` | Return the grid dimensions |
+| `getGridCoord()` | `List[int]` | Return the grid coordinate of the current rank |
+| `getGridRanks()` | `List[int]` | Return the rank-to-default-coordinate mapping table |
+| `getArrayBackend()` | `BackendType` | Return the array backend (`"numpy"`, `"cupy"`, `"torch"`, `"dpnp"`) |
+| `getArrayBackendTarget()` | `BackendTargetType` | Return the backend target device type |
+| `getArrayDevice()` | `int` | Return the current GPU device index |
 
-### `def getMPIComm() -> mpi4py.MPI.Comm`
+### Grid Utilities
 
-### `def getMPISize() -> int`
+```python
+def getRankFromCoord(grid_coord: List[int]) -> int
+def getCoordFromRank(mpi_rank: int) -> List[int]
+def getNeighbourRank() -> List[int]
+def getSublatticeSize(latt_size: Sequence[int], force_even: bool = True) -> List[int]
+def getDefaultGrid(mpi_size: int, shared_size: int, latt_size: Sequence[int], evenodd: bool = True) -> Tuple
+```
 
-### `def getMPIRank() -> int`
+### MPI I/O
 
-### `def getGridSize() -> List[int]`
+```python
+def readMPIFile(filename: str, dtype: DTypeLike, offset: int, shape: Sequence[int], axes: Sequence[int]) -> NDArray
+def readMPIFileInChunks(filename: str, dtype: DTypeLike, offset: int, count: int, shape: Sequence[int], axes: Sequence[int]) -> Generator[Tuple[int, NDArray], None, None]
+def writeMPIFile(filename: str, dtype: DTypeLike, offset: int, shape: Sequence[int], axes: Sequence[int], buf: NDArray)
+def writeMPIFileInChunks(filename: str, dtype: DTypeLike, offset: int, count: int, shape: Sequence[int], axes: Sequence[int], buf: NDArray) -> Generator
+```
 
-### `def getGridCoord() -> List[int]`
+```python
+def openReadHeader(filename: str) -> ContextManager[_FileWithOffset]
+def openWriteHeader(filename: str, root: int = 0) -> ContextManager[_FileWithOffset]
+```
 
-### `def getCUDADevice() -> int`
+### File Header Utilities
 
-### `def getCUDABackend() -> Literal["numpy", "cupy", "torch"]`
+```python
+def read_array_header(filename: str) -> Tuple[Tuple[int, ...], str, int]
+def write_array_header(filename: str, shape: Tuple[int, ...], dtype: str) -> int
+```
+Read/write `.npy` file headers (for parallel MPI I/O).
 
-### `def getCUDAComputeCapability() -> _ComputeCapability`
-
-### `def readMPIFile( filename: str, dtype: str, offset: int, shape: Sequence[int], axes: Sequence[int]) -> numpy.ndarray`
-
-### `def writeMPIFile(filename: str, dtype: str, offset: int, shape: Sequence[int], axes: Sequence[int], buf: numpy.ndarray)`
-
-### `def getSublatticeSize(latt_size: List[int]) -> List[int]`
-
-## `pyquda`
-
-### `def setDefaultLattice(latt_size: List[int], t_boundary: Literal[1, -1], anisotropy: float)`
-
-### `def getDefaultLattice() -> LatticeInfo`
+---
 
 ## `pyquda_comm.field`
 
-### `def lexico(data: numpy.ndarray, axes: List[int], dtype=None) -> numpy.ndarray`
-
-### `def cb2(data: numpy.ndarray, axes: List[int], dtype=None) -> numpy.ndarray`
-
-### `class LatticeInfo`
-
-- `LatticeInfo(latt_size: List[int], t_boundary: Literal[1, -1] = 1, anisotropy: float = 1.0)`
-
-- `mpi_comm: MPI.Comm`
-
-- `mpi_size: int`
-
-- `mpi_rank: int`
-
-- `grid_size: List[int]`
-
-- `grid_coord: List[int]`
-
-- `global_size: List[int]`
-
-- `global_volume: int`
-
-- `size: List[int]`
-
-- `volume: int`
-
-- `size_cb2: List[int]`
-
-- `volume_cb2: int`
-
-- `t_boundary: Literat[-1, 1]`
-
-- `anisotropy: float`
-
-### `class LatticeField`
-
-- `latt_info: LatticeInfo`
-
-- `data: numpy.ndarray | cupy.ndarray | torch.Tensor`
-
-- `backend: "numpy" | "cupy" | "torch"`
-
-- `location: "numpy" | "cupy" | "torch"`
-
-- `def backup() -> numpy.ndarray | cupy.ndarray | torch.Tensor`
-
-- `def copy() -> numpy.ndarray | cupy.ndarray | torch.Tensor`
-
-- `def toDevice()`
-
-- `def toHost()`
-
-- `def getHost() -> numpy.ndarray`
-
-### `class LatticeGauge(LatticeField)`
-
-- `LatticeGauge(latt_info: LatticeInfo, value=None)`
-
-- `def setAntiPeriodicT()`
-
-- `def setAnisotropy()`
-
-- `data_ptr: Pointer`
-
-- `data_ptrs: Pointers`
-
-- `def lexico() -> numpy.ndarray`
-
-- `def ensurePureGauge()`
-
-- `covDev(x: LatticeFerimon, covdev_mu: int) -> LatticeFermion`
-
-  Applies the covariant derivative on `x` in the direction `covdev_mu`. `x` should be `LatticeFermion`. 0/1/2/3 represent +x/+y/+z/+t and 4/5/6/7 represent -x/-y/-z/-t. The covariant derivative is defined as $\psi'(x)=U_\mu(x)\psi(x+\hat{\mu})$.
-
-- `def laplace(x: LatticeStaggeredFermion, laplace3D: int) -> LatticeStaggeredFermion`
-
-  Applies the Laplacian operator on `x`, and `laplace3D` takes 3 or 4 to apply Laplacian on spacial or all directions. `x` should be `LatticeStaggeredFermion`. The Laplacian operator is defined as $\psi'(x)=\frac{1}{N_\mathrm{Lap}}\sum_\mu\psi(x)-\dfrac{1}{2}\left[U_\mu(x)\psi(x+\hat{\mu})+U_\mu^\dagger(x-\hat{\mu})\psi(x-\hat{\mu})\right]$
-
-- `def staggeredPhase()`
-
-  Applies the staggered phase to the gauge field. The convention is controld by `LatticeGauge.pure_gauge.gauge_param.staggered_phase_type`, which is `QudaStaggeredPhase.QUDA_STAGGERED_PHASE_MILC` by default.
-
-- `def projectSU3(tol: float)`
-
-  Projects the gauge field onto SU(3) matrix. `tol` is the tolerance of how matrix deviates from SU(3). `2e-15` (which is 10x the epsilon of fp64) should be a good choice.
-
-- `def path(paths: List[List[int]])`
-
-- `def loop(loops: List[List[List[int]]], coeff: List[float])`
-
-  `loops` is a list of length 4, which is `[paths_x, paths_y, paths_z, paths_t]`. All `paths_*` should have the same shape. `paths_x` is a list of any length.
-
-- `def loopTrace(loops: List[List[int]]) -> numpy.ndarray`
-
-  `loops` is similar to `paths_x` in `LatticeGauge.path`, but the function returns the traces of all loops. The traces is a `numpy.ndarray` of complex number, and every element is defined as $\sum_x\mathrm{Tr}W(x)$.
-
-- `def apeSmear(n_steps: int, alpha: float, dir_ignore: int)`
-
-  Applies the APE smearing to the gauge field. `alpha` is the smearing strength.
-
-- `def smearAPE(n_steps, factor, dir_ignore)`
-
-  Similar to `LatticeGauge.apeSmear()` but `factor` matchs Chroma.
-
-- `def stoutSmear(n_steps, rho, dir_ignore)`
-
-  Applies the stout smearing to the gauge field. `rho` is the smearing strength.
-
-- `def smearSTOUT(n_steps, rho, dir_ignore)`
-
-  Similar to `LatticeGauge.stoutSmear()`.
-
-- `def hypSmear(n_steps, alpha1, alpha2, alpha3, dir_ignore)`
-
-  Applies the stout smearing to the gauge field. `alpha1/alpha2/alpha3` is the smearing strength on level 3/2/1.
-
-- `def smearHYP(n_steps, alpha1, alpha2, alpha3, dir_ignore)`
-
-  Similar to `LatticeGauge.hypSmear()`.
-
-- `def wilsonFlow(n_steps, epsilon)`
-
-  Applies the Wilson flow to the gauge field. Returns the energy (all, spacial, temporal) for every step.
-
-- `def wilsonFlowScale(max_steps, epsilon)`
-
-  Returns $t_0$ and $w_0$ with up to `max_steps` Wilson flow step.
-
-- `def symanzikFlow(n_steps, epsilon)`
-
-  Applies the Symanzik flow to the gauge field. Returns the energy (all, spacial, temporal) for every step.
-
-- `def symanzikFlowScale(max_steps, epsilon)`
-
-  Returns $t_0$ and $w_0$ with up to `max_steps` Symanzik flow step.
-
-- `def plaquette()`
-
-  Returns the plaquette (all, spatial, temporal) of the gauge field.
-
-- `def polyakovLoop()`
-
-  Returns the Polyakov loop (real, image) of the gauge field.
-
-- `def energy() -> List[int]`
-
-  Returns the energy (all, spacial, temporal) of the gauge field.
-
-- `def qcharge() -> float`
-
-  Returns the topological charge of the gauge field.
-
-- `def qchargeDensity() -> numpy.ndarray`
-
-  Returns the topological charge density with shape `(2, Lt, Lz, Ly, Lx // 2)`)`.
-
-- `def gauss(seed, sigma)`
-
-  Fills the gauge field with random SU(3) matrices. `sigma=1` corresponds to the standard normal distribution.
-
-- `def fixingOVR(gauge_dir, Nsteps, verbose_interval, relax_boost, tolerance, reunit_interval, stopWtheta)`
-
-  Applies the gauge gixing to the gauge field and over relaxation is used to speed up the operation.
-
-      gauge_dir: {3, 4}
-          3 for Coulomb gauge fixing, 4 for Landau gauge fixing
-      Nsteps: int
-          maximum number of steps to perform gauge fixing
-      verbose_interval: int
-          print gauge fixing info when iteration count is a multiple of this
-      relax_boost: float
-          gauge fixing parameter of the overrelaxation method, most common value is 1.5 or 1.7.
-      tolerance: float
-          torelance value to stop the method, if this value is zero then the method stops when
-          iteration reachs the maximum number of steps defined by Nsteps
-      reunit_interval: int
-          reunitarize gauge field when iteration count is a multiple of this
-      stopWtheta: int
-          0 for MILC criterion and 1 to use the theta value
-
-- `def fixingFFT(gauge_dir, Nsteps, verbose_interval, alpha, autotune, tolerance, stopWtheta)`
-
-  Applies the gauge gixing to the gauge field and fast Fourier transform is used to speed up the operation.
-
-      gauge_dir: {3, 4}
-          3 for Coulomb gauge fixing, 4 for Landau gauge fixing
-      Nsteps: int
-          maximum number of steps to perform gauge fixing
-      verbose_interval: int
-          print gauge fixing info when iteration count is a multiple of this
-      alpha: float
-          gauge fixing parameter of the method, most common value is 0.08
-      autotune: int
-          1 to autotune the method, i.e., if the Fg inverts its tendency we decrease the alpha value
-      tolerance: float
-          torelance value to stop the method, if this value is zero then the method stops when
-          iteration reachs the maximum number of steps defined by Nsteps
-      stopWtheta: int
-          0 for MILC criterion and 1 to use the theta value
+### Data Layout Functions
+
+```python
+def lexico(data: NDArray, axes: List[int], dtype=None) -> NDArray
+```
+Convert even-odd preconditioning data to lexicographic order. `axes` should have 5 elements `[parity, t, z, y, x]`.
+
+```python
+def evenodd(data: NDArray, axes: List[int], dtype=None) -> NDArray
+```
+Convert lexicographic data to even-odd preconditioning order. `axes` should have 4 elements `[t, z, y, x]`.
+
+```python
+def cb2(data: NDArray, axes: List[int], dtype=None) -> NDArray
+```
+**Deprecated**. Alias for `evenodd()`.
+
+### LatticeInfo & LexicoInfo
+
+```python
+class LatticeInfo(BaseInfo):
+    def __init__(
+        self,
+        latt_size: List[int],
+        t_boundary: Literal[1, -1] = 1,
+        anisotropy: float = 1.0,
+        Ns: int = 4,
+        Nc: int = 3,
+    )
+```
+
+Key attributes:
+- `grid_size`, `grid_coord` – MPI grid dimensions and current rank's coordinate
+- `global_size`, `global_volume` – full lattice dimensions and volume
+- `size`, `volume` – sublattice dimensions and volume
+- `Lx`, `Ly`, `Lz`, `Lt` – sublattice extents
+- `GLx`, `GLy`, `GLz`, `GLt` – global lattice extents
+- `t_boundary` – temporal boundary condition (`1` or `-1`)
+- `anisotropy` – anisotropy parameter $\xi$
+- `Nd`, `Ns`, `Nc` – number of dimensions, spin, color
+
+Key methods:
+- `lexico(data, multi, backend="numpy")` – convert even-odd data to lexicographic order
+- `evenodd(data, multi, backend="numpy")` – convert lexicographic data to even-odd order
+- `coordinate(mu=None)` – get even-odd coordinate arrays
+
+```python
+class LexicoInfo(BaseInfo):
+    def __init__(self, latt_size: Sequence[int], Ns: int = 4, Nc: int = 3)
+```
+For lexicographic-order lattice fields.
+
+### BaseField (Common Interface)
+
+All lattice field classes inherit from `BaseField`, which provides:
+
+**Properties:**
+| Property | Type | Description |
+|---|---|---|
+| `latt_info` | `BaseInfo` | Associated lattice info |
+| `location` | `BackendType` | Current storage location (`"numpy"`, `"cupy"`, `"torch"`) |
+| `data` | array | Field data (settable; auto-copies between host/device) |
+| `data_ptr` | `NDArray` | Flattened data view |
+| `data_ptrs` | `NDArray` | Flattened data view grouped by L5 |
+| `data_void_ptr` | `Pointer` | C pointer to data |
+
+**Methods:**
+```python
+# Persistence
+@classmethod
+def load(cls, filename: str) -> Self                            # Load from .npy file
+def save(self, filename: str, *, use_fp32: bool = False)        # Save to .npy file
+
+# HDF5 I/O
+@classmethod
+def loadH5(cls, filename: str, label, *, check=True) -> Self    # Load from HDF5
+def saveH5(self, filename: str, label, *, annotation="", check=True, use_fp32=False)
+def appendH5(self, filename: str, label, *, annotation="", check=True, use_fp32=False)
+def updateH5(self, filename: str, label, *, annotation="", check=True, use_fp32=False)
+
+# Data manipulation
+def lexico(self, force_numpy: bool = True) -> NDArray           # Convert to lexicographic order
+def copy(self) -> Self                                          # Deep copy
+def toDevice(self)                                              # Move data to GPU
+def toHost(self)                                                # Move data to CPU
+def getHost(self) -> NDArray                                    # Get CPU copy
+def norm2(self, all_reduce=True) -> float                       # L2 norm squared
+
+# Arithmetic: +, -, *, /, unary -, +=, -=, *=, /=
+# Indexing: __getitem__, __setitem__ (by global coordinates)
+```
+
+`FullField` (even-odd fields) adds:
+```python
+@property
+def even -> Field       # Access even-site component
+@property
+def odd -> Field        # Access odd-site component
+def shift(self, n: int, mu: int) -> Self    # Shift by n sites along direction mu (with MPI)
+```
+
+`MultiField` (L5-extended fields) adds:
+```python
+def __getitem__(self, key: int) -> Field    # Access single component
+def __setitem__(self, key, value: Field)    # Set single component
+```
+
+### Field Class Hierarchy
+
+| Class | Base | Shape (per site) | Description |
+|---|---|---|---|
+| `LatticeInt` | `FullField` | `1` | Integer field |
+| `LatticeReal` | `FullField` | `1` | Real field |
+| `LatticeComplex` | `FullField` | `1` | Complex field |
+| `LatticeLink` | `FullField` | `Nc × Nc` | Single SU(3) link field (unit matrix default) |
+| `LatticeGauge` | `MultiField[LatticeLink]` | `Nd × Nc × Nc` | Full gauge field |
+| `LatticeRotation` | `MultiField[LatticeLink]` | `1 × Nc × Nc` | Rotation matrix field (L5=1) |
+| `LatticeMom` | `MultiField[FullField]` | `Nd × Nc × Nc` | Conjugate momentum (for HMC) |
+| `LatticeClover` | `FullField` | clover | Clover term field |
+| `HalfLatticeFermion` | `ParityField` | `Ns × Nc` | Single-parity fermion |
+| `LatticeFermion` | `FullField[HalfLatticeFermion]` | `Ns × Nc` | Full fermion field |
+| `MultiLatticeFermion` | `MultiField[LatticeFermion]` | `L5 × Ns × Nc` | Multiple fermion fields |
+| `LatticePropagator` | `FullField` | `Ns × Nc × Ns × Nc` | Full propagator |
+| `HalfLatticeStaggeredFermion` | `ParityField` | `Nc` | Single-parity staggered fermion |
+| `LatticeStaggeredFermion` | `FullField[HalfLatticeStaggeredFermion]` | `Nc` | Full staggered fermion |
+| `MultiLatticeStaggeredFermion` | `MultiField[LatticeStaggeredFermion]` | `L5 × Nc` | Multiple staggered fermions |
+| `LatticeStaggeredPropagator` | `FullField` | `Nc × Nc` | Staggered propagator |
+
+Each type also has a `Multi*` variant backed by `MultiField`.
+
+### LatticeGauge
+
+In addition to `BaseField` methods, `LatticeGauge` provides gauge-specific operations:
+
+**Initialization & setup:**
+```python
+gauge = LatticeGauge(latt_info)             # Default: 4 unit SU(3) links per site
+gauge.setAntiPeriodicT()                     # Apply anti-periodic temporal boundary
+gauge.setAnisotropy(anisotropy: float)       # Set anisotropy factor
+```
+
+**Covariant operations:**
+```python
+gauge.covDev(x: LatticeFermion, covdev_mu: int) -> LatticeFermion
+```
+Covariant derivative: $\psi'(x)=U_\mu(x)\psi(x+\hat{\mu})$. Directions: 0–3 = +x/+y/+z/+t, 4–7 = −x/−y/−z/−t.
+
+```python
+gauge.laplace(x: LatticeStaggeredFermion, laplace3D: int) -> LatticeStaggeredFermion
+```
+Laplacian: $\psi'(x)=\frac{1}{N}\sum_\mu\psi(x)-\frac{1}{2}[U_\mu(x)\psi(x+\hat\mu)+U_\mu^\dagger(x-\hat\mu)\psi(x-\hat\mu)]$. `laplace3D`: 3 (spatial) or 4 (all).
+
+```python
+gauge.wuppertalSmear(x: LatticeFermion | LatticeStaggeredFermion, n_steps: int, alpha: float)
+```
+Wuppertal (Gaussian) smearing on a fermion field.
+
+**Gauge path & Wilson loop:**
+```python
+gauge.path(paths: List[List[int]]) -> LatticeGauge
+gauge.loop(loops: List[List[List[int]]], coeff: List[float])
+gauge.loopTrace(loops: List[List[int]]) -> NDArray
+```
+
+**Smearing:**
+```python
+gauge.apeSmear(n_steps, alpha, dir_ignore, compute_plaquette=False, compute_qcharge=False)
+gauge.apeSmearChroma(n_steps, factor, dir_ignore, compute_plaquette=False, compute_qcharge=False)
+gauge.stoutSmear(n_steps, rho, dir_ignore, compute_plaquette=False, compute_qcharge=False)
+gauge.hypSmear(n_steps, alpha1, alpha2, alpha3, dir_ignore, compute_plaquette=False, compute_qcharge=False)
+```
+
+**Gradient flow:**
+```python
+gauge.wilsonFlow(n_steps, epsilon, compute_plaquette=False, compute_qcharge=True) -> List
+gauge.wilsonFlowScale(max_steps, epsilon, ...) -> Tuple[float, float]   # Returns (t0, w0)
+gauge.symanzikFlow(n_steps, epsilon, compute_plaquette=False, compute_qcharge=True) -> List
+gauge.symanzikFlowScale(max_steps, epsilon, ...) -> Tuple[float, float]
+gauge.wilsonFlowChroma(n_steps, time, ...)   # Chroma convention (total time instead of epsilon)
+gauge.symanzikFlowChroma(n_steps, time, ...)
+```
+
+**Staggered phase & projection:**
+```python
+gauge.staggeredPhase(applied: bool)    # Apply (True) / remove (False) staggered phase
+gauge.projectSU3(tol: float)           # Project onto SU(3)
+```
+
+**Observables:**
+```python
+gauge.plaquette()           # Returns (all, spatial, temporal)
+gauge.polyakovLoop()        # Returns (real, imag)
+gauge.energy()              # Returns (all, spatial, temporal)
+gauge.qcharge() -> float    # Topological charge
+gauge.qchargeDensity() -> NDArray   # Shape: (2, Lt, Lz, Ly, Lx // 2)
+```
+
+**Random & gauge fixing:**
+```python
+gauge.gauss(seed: int, sigma: float)
+gauge.fixingOVR(gauge_dir, Nsteps, verbose_interval, relax_boost, tolerance, reunit_interval, stopWtheta)
+gauge.fixingFFT(gauge_dir, Nsteps, verbose_interval, alpha, autotune, tolerance, stopWtheta)
+```
+
+Parameters for gauge fixing:
+- `gauge_dir`: 3 for Coulomb, 4 for Landau
+- `Nsteps`: maximum number of steps
+- `verbose_interval`: print info every N steps
+- `relax_boost` / `alpha`: method-specific parameter (1.5–1.7 for OVR, 0.08 for FFT)
+- `tolerance`: convergence tolerance (0 = run all steps)
+- `reunit_interval`: reunitarize every N steps (OVR only)
+- `autotune`: 1 to enable alpha autotune (FFT only)
+- `stopWtheta`: 0 for MILC criterion, 1 for theta value
+
+**HDF5 I/O:**
+```python
+LatticeGauge.loadH5(filename, *, check=True) -> LatticeGauge    # labels: ["X","Y","Z","T"]
+gauge.saveH5(filename, *, annotation="", check=True, use_fp32=False)
+gauge.appendH5(filename, *, annotation="", check=True, use_fp32=False)
+gauge.updateH5(filename, *, annotation="", check=True)
+```
+
+**Context manager:**
+```python
+with gauge.use():
+    # gauge is loaded into QUDA within this block
+    ...
+```
+
+### LatticeRotation
+
+Rotation matrix field (L5=1, Nc×Nc per site). Useful for gauge fixing transforms.
+
+```python
+rotation = LatticeRotation(latt_info)
+
+LatticeRotation.loadH5(filename, *, check=True) -> LatticeRotation   # label: "R"
+rotation.saveH5(filename, *, annotation="", check=True)
+rotation.appendH5(filename, *, annotation="", check=True, use_fp32=False)
+rotation.updateH5(filename, *, annotation="", check=True)
+
+rotation.pack(x: LatticeFermion)     # Pack rotation matrix columns into fermion field
+rotation.unpack(x: LatticeFermion)   # Unpack fermion field into rotation matrix columns
+```
+
+### LatticeMom
+
+Conjugate momentum field (for HMC). Nd × Nc × Nc per site, traceless anti-Hermitian.
+
+```python
+mom = LatticeMom(latt_info)
+
+mom.gauss(seed: int, sigma: float)    # Fill with Gaussian random momenta
+
+LatticeMom.loadH5(filename, *, check=True) -> LatticeMom
+mom.saveH5(filename, *, annotation="", check=True, use_fp32=False)
+mom.appendH5(filename, *, annotation="", check=True, use_fp32=False)
+mom.updateH5(filename, *, annotation="", check=True)
+```
+
+### LatticePropagator & LatticeStaggeredPropagator
+
+```python
+propag = LatticePropagator(latt_info)
+propag.setFermion(fermion: LatticeFermion, spin: int, color: int)
+propag.getFermion(spin: int, color: int) -> LatticeFermion
+```
+
+```python
+propag = LatticeStaggeredPropagator(latt_info)
+propag.setFermion(fermion: LatticeStaggeredFermion, color: int)
+propag.getFermion(color: int) -> LatticeStaggeredFermion
+```
+
+### Other Field Types
+
+| Class | Constructor | Notes |
+|---|---|---|
+| `LatticeInt(latt_info)` | | Integer field on even-odd lattice |
+| `LatticeReal(latt_info)` | | Real field on even-odd lattice |
+| `LatticeComplex(latt_info)` | | Complex field on even-odd lattice |
+| `LatticeLink(latt_info)` | | Single SU(3) link (defaults to identity) |
+| `LatticeClover(latt_info)` | | Clover term field |
+| `HalfLatticeFermion(latt_info)` | | Single-parity fermion |
+| `LatticeFermion(latt_info)` | | Full even-odd fermion |
+| `MultiLatticeFermion(latt_info, L5)` | | L5 fermion fields |
+| `HalfLatticeStaggeredFermion(latt_info)` | | Single-parity staggered fermion |
+| `LatticeStaggeredFermion(latt_info)` | | Full even-odd staggered fermion |
+| `MultiLatticeStaggeredFermion(latt_info, L5)` | | L5 staggered fermion fields |
+
+All `Multi*` classes support indexing (`field[i]`) and iteration.
+
+---
+
+## `pyquda`
+
+### Initialization
+
+`pyquda` re-exports all `pyquda_comm` functions and additionally provides:
+
+```python
+def init(
+    grid_size: Optional[List[int]] = None,
+    latt_size: Optional[List[int]] = None,
+    grid_map: GridMapType = "default",
+    backend: BackendType = "cupy",
+    backend_target: BackendTargetType = ...,
+    init_quda: bool = True,
+    use_malloc_quda: bool = False,
+    *,
+    resource_path: str = "",
+    rank_verbosity: List[int] = [0],
+    enable_mps: bool = False,
+    enable_gdr: bool = False,
+    enable_gdr_blacklist: List[int] = [],
+    enable_p2p: Literal[-3,-2,-1,0,1,2,3,4,5,6,7] = 3,
+    enable_p2p_max_access_rank: int = 0x7FFFFFFF,
+    enable_zero_copy: bool = False,
+    enable_nvshmem: bool = True,
+    allow_jit: bool = False,
+    reorder_location: Literal["GPU","CPU"] = "GPU",
+    enable_tuning: bool = True,
+    enable_tuning_shared: bool = True,
+    tune_version_check: bool = True,
+    tuning_rank: int = 0,
+    profile_output_base: str = "",
+    enable_target_profile: List[int] = [],
+    do_not_profile: bool = False,
+    enable_trace: Literal[0,1,2] = 0,
+    enable_force_monitor: bool = False,
+    enable_monitor: bool = False,
+    enable_monitor_period: int = 1000,
+    enable_device_memory_pool: bool = True,
+    enable_pinned_memory_pool: bool = True,
+    enable_managed_memory: bool = False,
+    enable_managed_prefetch: bool = False,
+    deterministic_reduce: bool = False,
+    device_reset: bool = False,
+    max_multi_rhs: int = 0,
+)
+```
+**Main entry point**: initializes MPI grid + compute device + QUDA library. Keyword arguments correspond to QUDA environment variables. See [Environment](Environment) for details.
+
+```python
+def isQUDAInitialized() -> bool
+```
+Check whether QUDA has been initialized.
+
+```python
+def setDefaultLattice(latt_size: List[int], t_boundary: Literal[1, -1], anisotropy: float)
+def getDefaultLattice() -> LatticeInfo
+```
+Set/get the default lattice parameters used by high-level utility functions.

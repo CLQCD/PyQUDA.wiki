@@ -84,7 +84,7 @@ def benchmark(name, cuda, sloppy, precondition):
     gauge = io.readChromaQIOGauge(
         f"./ensemble/{name}/beta{beta:.02f}_mu{mu:.04f}_ms{ms:.04f}_L{Ls}x{Lt}_cfg_{cfg}.lime"
     )
-    gauge.smearSTOUT(1, 0.125, 4)
+    gauge.stoutSmear(1, 0.125, 4)
 
     dirac_l = core.getDirac(
         latt_info=latt_info,

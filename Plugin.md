@@ -1,12 +1,15 @@
 # Plugins for PyQUDA
 
-PyQUDA can build Cython warpper files from a C header file.
+PyQUDA can build Cython wrapper files from a C header file using the `pyquda_plugins` package. Currently supported plugins:
+
+- **[pycontract](https://github.com/CLQCD/contract)** – Baryon contraction routines on GPU.
+- **[pygwu](https://github.com/CLQCD/gwu-qcd)** – GWU overlap fermion inverter.
 
 ## Example
 
 We use the [contract](https://github.com/CLQCD/contract) plugin as an example.
 
-Consider that we want to expose some functions declaried in [`contract.h`](https://github.com/CLQCD/contract/blob/master/include/contract.h), and the definitions are compiled into a shared library `libcontract.so`.
+Consider that we want to expose some functions declared in [`contract.h`](https://github.com/CLQCD/contract/blob/master/include/contract.h), and the definitions are compiled into a shared library `libcontract.so`.
 
 First, we need to compile the shared library.
 ```bash
@@ -104,17 +107,20 @@ def proton(correl, propag_i, propag_j, propag_m, int contract_type, unsigned lon
 
 `_pycontract.pyi`:
 ```python
-from numpy import int32, float64, complex128
+from enum import IntEnum
 from numpy.typing import NDArray
 
-def gwu_init_machine(latt_size: NDArray[int32]) -> None: ...
-def gwu_shutdown_machine() -> None: ...
-def gwu_build_hw(links_in: NDArray, kappa: float) -> None: ...
-def gwu_load_hw_eigen(hw_eignum: int, hw_eigprec: float, hw_eigvals: NDArray[complex128], hw_eigvecs: NDArray) -> None: ...
-def gwu_build_ov(ov_poly_prec: float, ov_use_fp32: int) -> None: ...
-def gwu_load_ov_eigen(ov_eignum: int, ov_eigprec: float, ov_eigvals: NDArray[complex128], ov_eigvecs: NDArray) -> None: ...
-def gwu_build_hw_eigen(hw_eignum: int, hw_eigprec: float, hw_extra_krylov: int, maxiter: int, chebyshev_order: int, chebyshev_cut: float, iseed: int) -> None: ...
-def gwu_invert_overlap(propag_in: NDArray, source_in: NDArray, num_mass: int, masses: NDArray[float64], tol: float, maxiter: int, one_minus_half_d: int, mode: int) -> None: ...
+class BaryonContractType(IntEnum):
+    IK_JL_MN = 0
+    IK_JN_ML = 1
+    IL_JK_MN = 2
+    IL_JN_MK = 3
+    IN_JK_ML = 4
+    IN_JL_MK = 5
+
+def init(device: int) -> None: ...
+def baryon_two_point(correl: NDArray, propag_i: NDArray, propag_j: NDArray, propag_m: NDArray, contract_type: BaryonContractType, volume: int, gamma_ij: int, gamma_kl: int, gamma_mn: int) -> None: ...
+def proton(correl: NDArray, propag_i: NDArray, propag_j: NDArray, propag_m: NDArray, contract_type: int, volume: int, gamma_ij: int, gamma_kl: int, gamma_mn: int) -> None: ...
 ```
 
 Then you can use functions from `libcontract.so` in Python. We recommend to build a pure Python file for better user interface. You can check [pycontract](https://github.com/CLQCD/PyQUDA/blob/master/pyquda_plugins/pycontract/__init__.py) as an example.
