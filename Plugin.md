@@ -5,6 +5,54 @@ PyQUDA can build Cython wrapper files from a C header file using the `pyquda_plu
 - **[pycontract](https://github.com/CLQCD/contract)** – Baryon contraction routines on GPU.
 - **[pygwu](https://github.com/CLQCD/gwu-qcd)** – GWU overlap fermion inverter.
 
+## Current `pycontract` wrapper API
+
+Besides the generated low-level binding, the repository now ships a high-level Python wrapper at `pyquda_plugins.pycontract`. Its public API is the one used by [`tests/test_pycontract.py`](https://github.com/CLQCD/PyQUDA/blob/master/tests/test_pycontract.py):
+
+```python
+from pyquda_utils import core, gamma, io
+from pyquda_plugins import pycontract
+
+core.init(resource_path=".cache/quda")
+pycontract.init()
+
+propag = io.readQIOPropagator("pt_prop_0")
+propag.toDevice()
+
+gamma_2 = gamma.Gamma(2)
+gamma_4 = gamma.Gamma(8)
+gamma_5 = gamma.Gamma(15)
+C = gamma_2 @ gamma_4
+CG_A = C @ gamma_4 @ gamma_5
+CG_B = C @ gamma_5
+Pp = (gamma.Gamma(0) + gamma_4) / 2
+
+meson = pycontract.mesonTwoPoint(propag, propag, CG_A, CG_B)
+all_sink = pycontract.mesonAllSinkTwoPoint(propag, propag, CG_B)
+baryon = pycontract.baryonTwoPoint(
+    propag,
+    propag,
+    propag,
+    pycontract.BaryonContractType.IK_JL_NM,
+    CG_A,
+    CG_B,
+    Pp,
+)
+```
+
+High-level functions currently exposed by `pyquda_plugins.pycontract`:
+- `init()`
+- `mesonTwoPoint()`
+- `mesonAllSinkTwoPoint()`
+- `mesonAllSourceTwoPoint()`
+- `baryonDiquark()`
+- `baryonTwoPoint()`
+- `baryonGeneralTwoPoint()`
+- `baryonSequentialTwoPoint()`
+- `baryonTwoPoint_v2()`
+
+The wrapper also exports `BaryonContractType` and `BaryonSequentialType`. For baryon contractions, `gamma_mn` may be either `pyquda_utils.gamma.Gamma` or `pyquda_utils.gamma.Projector`.
+
 ## Example
 
 We use the [contract](https://github.com/CLQCD/contract) plugin as an example.
@@ -123,7 +171,7 @@ def baryon_two_point(correl: NDArray, propag_i: NDArray, propag_j: NDArray, prop
 def proton(correl: NDArray, propag_i: NDArray, propag_j: NDArray, propag_m: NDArray, contract_type: int, volume: int, gamma_ij: int, gamma_kl: int, gamma_mn: int) -> None: ...
 ```
 
-Then you can use functions from `libcontract.so` in Python. We recommend to build a pure Python file for better user interface. You can check [pycontract](https://github.com/CLQCD/PyQUDA/blob/master/pyquda_plugins/pycontract/__init__.py) as an example.
+Then you can use functions from `libcontract.so` in Python. In practice, we recommend adding a thin pure-Python wrapper for a more stable user-facing API. The current `pycontract` wrapper in this repository is such a layer.
 
 ## Limitations
 

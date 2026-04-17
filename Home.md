@@ -1,6 +1,6 @@
 # PyQUDA
 
-Python wrapper for [QUDA](https://github.com/lattice/quda) written in Cython. **Current version: 0.10.48**
+Python wrapper for [QUDA](https://github.com/lattice/quda) written in Cython. **Current version: 0.10.52**
 
 This project aims to benefit from the optimized linear algebra library [CuPy](https://cupy.dev/) in Python based on CUDA. CuPy and QUDA will allow us to perform most lattice QCD research operations with high performance. [PyTorch](https://pytorch.org/) and [DPNP](https://intelpython.github.io/dpnp/) (for Intel GPU) are alternative options.
 
@@ -36,4 +36,3 @@ PyQUDA is organized into four packages:
 - Gauge fixing: over-relaxation, FFT
 - Rich file I/O: Chroma QIO, MILC, KYU, XQCD, ILDG, NERSC, OpenQCD, NPY, HDF5
 - Plugin system for wrapping external C libraries
-

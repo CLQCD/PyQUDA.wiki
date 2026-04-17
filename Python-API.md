@@ -1,7 +1,7 @@
 # Python API Reference
 
-> This page lists the public Python API of the `pyquda_core` package (`pyquda` and `pyquda_comm` modules).
-> For high-level utility functions, see [Documentation](Documentation).
+> This page lists the public Python API of the core runtime (`pyquda`, `pyquda_comm`) and the most common high-level helper module (`pyquda_utils.core`).
+> For extended usage examples, see [Documentation](Documentation).
 
 ---
 
@@ -25,6 +25,14 @@
   - [Other Field Types](#other-field-types)
 - [pyquda](#pyquda-1)
   - [Initialization](#initialization)
+  - [QUDA State](#quda-state)
+  - [Missing Legacy Entries](#missing-legacy-entries)
+- [pyquda_utils.core](#pyquda_utilscore)
+  - [Re-exported Symbols](#re-exported-symbols)
+  - [Dirac Constructors](#dirac-constructors)
+  - [Inversion Helpers](#inversion-helpers)
+  - [MPI Lattice Helpers](#mpi-lattice-helpers)
+  - [Deprecated Aliases](#deprecated-aliases)
 
 ---
 
@@ -455,8 +463,180 @@ def isQUDAInitialized() -> bool
 ```
 Check whether QUDA has been initialized.
 
+### QUDA State
+
+`pyquda` also re-exports the full `pyquda_comm` initialization and query surface:
+- `initGrid()`, `initDevice()`
+- `isGridInitialized()`, `isDeviceInitialized()`, `isQUDAInitialized()`
+- `getMPIComm()`, `getMPISize()`, `getMPIRank()`
+- `getGridMap()`, `getGridSize()`, `getGridCoord()`, `getGridRanks()`
+- `getArrayBackend()`, `getArrayBackendTarget()`, `getArrayDevice()`
+- `getLogger()`, `setLoggerLevel()`
+
+### Missing Legacy Entries
+
+Older wiki revisions mentioned `setDefaultLattice()` / `getDefaultLattice()`. These functions are not present in the current `pyquda` package and should be considered removed from the public API.
+
+---
+
+## `pyquda_utils.core`
+
+### Re-exported Symbols
+
+`pyquda_utils.core` is the recommended high-level entry point for most application code:
+
 ```python
-def setDefaultLattice(latt_size: List[int], t_boundary: Literal[1, -1], anisotropy: float)
-def getDefaultLattice() -> LatticeInfo
+from pyquda_utils import core
+
+core.init(resource_path=".cache/quda")
+latt_info = core.LatticeInfo([4, 4, 4, 8])
 ```
-Set/get the default lattice parameters used by high-level utility functions.
+
+It re-exports:
+- Runtime helpers from `pyquda`: `init`, `getMPIComm`, `getMPISize`, `getMPIRank`, `getGridSize`, `getGridCoord`, `getGridMap`, `getArrayBackend`, `getArrayDevice`, `getLogger`, `setLoggerLevel`
+- Common field constants: `Ns`, `Nc`, `Nd`, `X`, `Y`, `Z`, `T`
+- Common field classes: `LatticeInfo`, `LatticeGauge`, `LatticePropagator`, `LatticeStaggeredPropagator`, `LatticeFermion`, `LatticeStaggeredFermion`, `LatticeComplex`, and their `Multi*` variants
+- Layout helpers: `lexico()`, `evenodd()`
+
+`LaplaceLatticeInfo` is an alias for `LatticeInfo`.
+
+### Dirac Constructors
+
+```python
+def getDirac(
+    latt_info: LatticeInfo,
+    mass: float,
+    tol: float,
+    maxiter: int,
+    xi_0: float = 1.0,
+    clover_coeff_t: float = 0.0,
+    clover_coeff_r: float = 1.0,
+    multigrid: Union[List[List[int]], Multigrid, None] = None,
+)
+```
+Return `WilsonDirac` or `CloverWilsonDirac` depending on the clover coefficients.
+
+```python
+def getStaggeredDirac(
+    latt_info: LatticeInfo,
+    mass: float,
+    tol: float,
+    maxiter: int,
+    tadpole_coeff: float = 1.0,
+    naik_epsilon: float = 0.0,
+)
+```
+Return a `HISQDirac`.
+
+```python
+def getWilson(...)
+def getClover(...)
+def getStaggered(...)
+def getHISQ(...)
+```
+Specialized convenience constructors for the corresponding Dirac operator classes.
+
+### Inversion Helpers
+
+```python
+def invert(
+    dirac: FermionDirac,
+    source_type: Literal["point", "wall", "volume", "momentum", "colorvector"],
+    t_srce: Union[List[int], int, None],
+    source_phase=None,
+    mrhs: int = 1,
+    restart: int = 0,
+) -> LatticePropagator
+```
+
+```python
+def invertEigenvector(
+    dirac: FermionDirac,
+    t_srce: int,
+    source_propag: LatticeStaggeredFermion,
+    mrhs: int = 1,
+    restart: int = 0,
+) -> MultiLatticeFermion
+```
+
+```python
+def invertSequential(
+    dirac: FermionDirac,
+    source_propag: LatticePropagator,
+    t_srce: int,
+    mrhs: int = 1,
+    restart: int = 0,
+) -> LatticePropagator
+```
+
+```python
+def invertPropagator(
+    dirac: FermionDirac,
+    source_propag: LatticePropagator,
+    mrhs: int = 1,
+    restart: int = 0,
+) -> LatticePropagator
+```
+
+```python
+def invertStaggered(
+    dirac: StaggeredFermionDirac,
+    source_type: Literal["point", "wall", "volume", "momentum", "colorvector"],
+    t_srce: Union[List[int], int, None],
+    source_phase=None,
+    mrhs: int = 1,
+    restart: int = 0,
+) -> LatticeStaggeredPropagator
+```
+
+```python
+def invertStaggeredSequential(
+    dirac: StaggeredFermionDirac,
+    source_propag: LatticeStaggeredPropagator,
+    t_srce: int,
+    mrhs: int = 1,
+    restart: int = 0,
+) -> LatticeStaggeredPropagator
+```
+
+```python
+def invertStaggeredPropagator(
+    dirac: StaggeredFermionDirac,
+    source_propag: LatticeStaggeredPropagator,
+    mrhs: int = 1,
+    restart: int = 0,
+) -> LatticeStaggeredPropagator
+```
+
+Notes:
+- `mrhs` batches right-hand sides through `invertMultiSrcRestart()`
+- `restart` applies recursive residual correction
+- `source_type` now includes `"momentum"` and `"colorvector"`
+
+### MPI Lattice Helpers
+
+```python
+def gatherLattice2(
+    data: numpy.ndarray,
+    tzyx: List[int],
+    reduce_op: Literal["sum", "mean", "prod", "max", "min"] = "sum",
+    root: int = 0,
+) -> Optional[numpy.ndarray]
+```
+
+```python
+def scatterLattice(data_all: Optional[numpy.ndarray], tzyx: List[int], root: int = 0) -> numpy.ndarray
+def gatherScatterLattice(data: numpy.ndarray, tzyx: List[int], reduce_op="sum", root: int = 0)
+def gatherLattice(data: numpy.ndarray, axes: List[int], reduce_op: Literal["sum", "mean"] = "sum", root: int = 0)
+```
+
+These helpers gather sublattice-shaped NumPy arrays across MPI ranks and optionally reduce over selected lattice directions.
+
+### Deprecated Aliases
+
+The following names remain importable from `pyquda_utils.core`, but emit deprecation warnings and should be avoided in new code:
+- `cb2()` -> `evenodd()`
+- `smear()` / `smear4()` -> gauge-field smearing methods on `LatticeGauge`
+- `invert12()` -> `invert()` / `invertPropagator()`
+- `getDslash()` -> `getDirac()` / `getWilson()` / `getClover()`
+- `getStaggeredDslash()` -> `getStaggeredDirac()` / `getStaggered()` / `getHISQ()`

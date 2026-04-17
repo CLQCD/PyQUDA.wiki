@@ -12,10 +12,16 @@
   - [Read/write fields with I/O functions](#readwrite-fields-with-io-functions)
   - [Pure gauge functions bound to `LatticeGauge`](#pure-gauge-functions-bound-to-latticegauge)
 - [Module `pyquda_utils.core`](#module-pyquda_utilscore)
-  - [Get a Dirac operator](#get-a-dirac-operator)
-  - [Get a source](#get-a-source)
-  - [Add a phase to the source](#add-a-phase-to-the-source)
-  - [Get the propagator by inversion](#get-the-propagator-by-inversion)
+  - [Initialization and re-exported symbols](#initialization-and-re-exported-symbols)
+  - [Build Dirac operators](#build-dirac-operators)
+  - [Build sources](#build-sources)
+  - [Apply source phases](#apply-source-phases)
+  - [Invert sources and propagators](#invert-sources-and-propagators)
+  - [MPI gather-scatter helpers](#mpi-gather-scatter-helpers)
+  - [Deprecated compatibility layer](#deprecated-compatibility-layer)
+- [Module `pyquda_plugins.pycontract`](#module-pyquda_pluginspycontract)
+  - [Initialize the plugin](#initialize-the-plugin)
+  - [Meson and baryon contractions](#meson-and-baryon-contractions)
 
 ## Module `pyquda`
 
@@ -119,16 +125,15 @@ gauge = LatticeGauge(latt_info)
 propagator = LatticePropagator(latt_info)
 ```
 
-Data stored in fields can be accessed via the `data` attribute. Use `backup()` to get a copy of the data, or `copy()` to deep-copy the entire field.
+Data stored in fields can be accessed via the `data` attribute. Use `getHost()` to materialize a host-side copy, or `copy()` to deep-copy the entire field object.
 ```python
 gauge_data = gauge.data
-gauge_data_backup = gauge.backup()
+gauge_host_copy = gauge.getHost()
 gauge_copy = gauge.copy()
 ```
 
-`backend` is the package that stores the `data` on device memory. `location` identifies where the data currently resides. `toDevice()` and `toHost()` transfer data between host and device memory.
+`location` identifies where the data currently resides. `toDevice()` and `toHost()` transfer data between host and device memory.
 ```python
-print(gauge.backend)   # cupy
 print(gauge.location)  # cupy
 gauge.toHost()
 print(gauge.location)  # numpy
@@ -340,135 +345,204 @@ The following methods are bound to the `LatticeGauge` class:
 
 ## Module `pyquda_utils.core`
 
-High-level functions for lattice QCD calculations. Import with `from pyquda_utils import core` or `from pyquda_utils.core import ...`.
+High-level helpers live in `pyquda_utils.core`, with source construction in `pyquda_utils.source`. Import with `from pyquda_utils import core, source`.
 
-### Get a Dirac operator
+### Initialization and re-exported symbols
 
-Several convenience functions create Dirac operators with the appropriate parameters:
-
-**Wilson fermion:**
+`pyquda_utils.core` re-exports the most common runtime and field symbols, so many workflows can stay inside one namespace:
 ```python
-from pyquda_utils.core import getWilson
+from pyquda_utils import core
 
-xi_0, nu = 2.464, 0.95
-kappa = 0.125
-mass = 1 / (2 * kappa) - 4
-
-latt_info = LatticeInfo([4, 4, 4, 8], t_boundary=-1, anisotropy=xi_0 / nu)
-wilson_dirac = getWilson(latt_info, mass=mass, tol=1e-12, maxiter=1000)
-```
-Multigrid can be enabled:
-```python
-wilson_dirac = getWilson(latt_info, mass=mass, tol=1e-12, maxiter=1000, multigrid=[[4, 4, 4, 4], [4, 4, 4, 4]])
+core.init(resource_path=".cache/quda")
+latt_info = core.LatticeInfo([4, 4, 4, 8], t_boundary=-1)
+logger = core.getLogger()
 ```
 
-**Clover fermion:**
-```python
-from pyquda_utils.core import getClover
+The following groups are re-exported from `pyquda` / `pyquda.field`:
+- Runtime helpers: `init`, `getMPIComm`, `getMPISize`, `getMPIRank`, `getGridSize`, `getGridCoord`, `getGridMap`, `getArrayBackend`, `getArrayDevice`, `getLogger`, `setLoggerLevel`
+- Common field constants: `Ns`, `Nc`, `Nd`, `X`, `Y`, `Z`, `T`
+- Common field classes: `LatticeInfo`, `LatticeGauge`, `LatticePropagator`, `LatticeStaggeredPropagator`, `LatticeFermion`, `LatticeStaggeredFermion`, and their `Multi*` variants
 
-clover_dirac = getClover(
-    latt_info, mass=mass, tol=1e-12, maxiter=1000,
-    xi_0=xi_0, clover_csw_t=coeff_t, clover_csw_r=coeff_r,
-    multigrid=[[4, 4, 4, 4], [4, 4, 4, 4]],
+### Build Dirac operators
+
+The recommended constructors now take a `LatticeInfo` directly. This replaces the older `getDslash()` / `getStaggeredDslash()` style that accepted a local lattice size.
+
+```python
+from pyquda_utils import core
+
+latt_info = core.LatticeInfo([4, 4, 4, 8], t_boundary=-1, anisotropy=1.0)
+
+wilson = core.getWilson(latt_info, mass=0.1, tol=1e-12, maxiter=1000)
+clover = core.getClover(
+    latt_info,
+    mass=0.1,
+    tol=1e-12,
+    maxiter=1000,
+    xi_0=1.0,
+    clover_csw_t=1.2,
+    clover_csw_r=1.2,
 )
+hisq = core.getHISQ(latt_info, mass=0.01, tol=1e-12, maxiter=1000, naik_epsilon=0.0)
 ```
-`clover_csw_t` and `clover_csw_r` match Chroma's `clovCoeffT` and `clovCoeffR`.
 
-**General Dirac (Clover with explicit parameters):**
+Available constructors:
+- `getDirac(latt_info, mass, tol, maxiter, xi_0=1.0, clover_coeff_t=0.0, clover_coeff_r=1.0, multigrid=None)`
+- `getStaggeredDirac(latt_info, mass, tol, maxiter, tadpole_coeff=1.0, naik_epsilon=0.0)`
+- `getWilson(latt_info, mass, tol, maxiter, multigrid=None)`
+- `getClover(latt_info, mass, tol, maxiter, xi_0=1.0, clover_csw_t=..., clover_csw_r=..., multigrid=None)`
+- `getStaggered(latt_info, mass, tol, maxiter, tadpole_coeff=1.0)`
+- `getHISQ(latt_info, mass, tol, maxiter, naik_epsilon=0.0, multigrid=None)`
+
+`multigrid` accepts either a geometric block-size list such as `[[2, 2, 2, 2], [4, 4, 4, 4]]` or a `Multigrid` object.
+
+### Build sources
+
+Source construction helpers live in `pyquda_utils.source`:
 ```python
-from pyquda_utils.core import getDirac
+from pyquda_utils import source
 
-dirac = getDirac(
-    latt_info, mass=mass, tol=1e-12, maxiter=1000,
-    xi_0=1.0, clover_coeff_t=0.0, clover_coeff_r=1.0,
-    multigrid=None,
-)
+point = source.source(latt_info, "point", [0, 0, 0, 0], spin=0, color=0)
+wall = source.source(latt_info, "wall", 4, spin=0, color=0)
+volume = source.source(latt_info, "volume", None, spin=0, color=0)
+
+prop_point = source.source12(latt_info, "point", [0, 0, 0, 0])
+stag_point = source.source3(latt_info, "point", [0, 0, 0, 0])
 ```
 
-**HISQ fermion:**
-```python
-from pyquda_utils.core import getHISQ
+Current source types for `source.source()`:
+- `"point"`: `t_srce=[x, y, z, t]`
+- `"wall"`: `t_srce=t`
+- `"volume"`: `t_srce=None`
+- `"momentum"`: wall or volume source multiplied by `source_phase`
+- `"colorvector"`: wall or volume color-vector source from `source_phase`
 
-hisq_dirac = getHISQ(latt_info, mass=0.0102, tol=1e-12, maxiter=1000, naik_epsilon=0.0)
-```
-The default solver for HISQ is CG. The staggered phase uses the MILC convention.
+Convenience constructors:
+- `multiFermion()` / `multiStaggeredFermion()` build multi-RHS fermion collections
+- `propagator()` / `staggeredPropagator()` build propagator-shaped sources
+- `gaussianSmear()` applies Wuppertal smearing to fermions, propagators, and `Multi*` fields
+- `sequential()`, `sequential12()`, and `sequential3()` keep only one sink time-slice
 
-**Staggered fermion:**
-```python
-from pyquda_utils.core import getStaggered
+Passing a raw lattice-size list to `source()` / `source12()` / `source3()` is still accepted for compatibility, but it is deprecated. Prefer passing `LatticeInfo`.
 
-stag_dirac = getStaggered(latt_info, mass=0.01, tol=1e-12, maxiter=1000, tadpole_coeff=1.0)
-```
+### Apply source phases
 
-### Get a source
-
-Source generation functions are in `pyquda_utils.source`:
-```python
-from pyquda_utils.source import source12, source3, propagator, staggeredPropagator
-
-# 12-component source (Ns*Nc=12) → LatticePropagator
-point_source = source12(latt_info, source_type="point", t_srce=[0, 0, 0, 0])
-wall_source = source12(latt_info, source_type="wall", t_srce=4)
-volume_source = source12(latt_info, source_type="volume", t_srce=None)
-
-# 3-component source (Nc=3) → LatticeStaggeredPropagator
-stag_source = source3(latt_info, source_type="point", t_srce=[0, 0, 0, 0])
-```
-
-The `source_type` parameter accepts `"point"`, `"wall"`, or `"volume"`. The `t_srce` format depends on the type:
-- `"point"`: `[x, y, z, t]`
-- `"wall"`: `t` (integer)
-- `"volume"`: `None` (not used)
-
-**Gaussian smearing:** Apply Gaussian smearing to sources or propagators:
-```python
-from pyquda_utils.source import gaussianSmear
-
-smeared = gaussianSmear(point_source, gauge, rho=3.0, n_steps=32)
-```
-
-**Sequential source:**
-```python
-from pyquda_utils.source import sequential12
-
-seq_source = sequential12(propagator, t_srce=4)
-```
-
-### Add a phase to the source
-
-`pyquda_utils.phase` defines momentum and grid phases:
+`pyquda_utils.phase` defines reusable phase fields:
 ```python
 from pyquda_utils.phase import MomentumPhase, GridPhase
+from pyquda_utils import source
 
 momentum_phase = MomentumPhase(latt_info).getPhase([1, 2, 3])
 grid_phase = GridPhase(latt_info, stride=[2, 2, 2, 2]).getPhase([1, 1, 1, 1])
+
+momentum_source = source.source12(latt_info, "wall", 4, source_phase=momentum_phase)
+grid_source = source.source12(latt_info, "volume", None, source_phase=momentum_phase * grid_phase)
 ```
 
-Apply phases to sources:
+### Invert sources and propagators
+
+The `core.invert*()` family is now the main high-level inversion interface:
+
 ```python
-momentum_source = source12(latt_info, source_type="wall", t_srce=4, source_phase=momentum_phase)
-grid_source = source12(latt_info, source_type="volume", t_srce=None, source_phase=momentum_phase * grid_phase)
+from pyquda_utils import core, source
+
+dirac = core.getWilson(latt_info, mass=0.1, tol=1e-12, maxiter=1000)
+dirac.loadGauge(gauge)
+
+propag = core.invert(dirac, source_type="point", t_srce=[0, 0, 0, 0], mrhs=4)
+seq_source = source.sequential12(propag, t_srce=4)
+seq_propag = core.invertPropagator(dirac, seq_source, mrhs=4)
 ```
 
-### Get the propagator by inversion
+Available helpers:
+- `invert(dirac, source_type, t_srce, source_phase=None, mrhs=1, restart=0) -> LatticePropagator`
+- `invertEigenvector(dirac, t_srce, source_propag, mrhs=1, restart=0) -> MultiLatticeFermion`
+- `invertSequential(dirac, source_propag, t_srce, mrhs=1, restart=0) -> LatticePropagator`
+- `invertPropagator(dirac, source_propag, mrhs=1, restart=0) -> LatticePropagator`
+- `invertStaggered(dirac, source_type, t_srce, source_phase=None, mrhs=1, restart=0) -> LatticeStaggeredPropagator`
+- `invertStaggeredSequential(dirac, source_propag, t_srce, mrhs=1, restart=0) -> LatticeStaggeredPropagator`
+- `invertStaggeredPropagator(dirac, source_propag, mrhs=1, restart=0) -> LatticeStaggeredPropagator`
 
-Use `invert()` and `invertStaggered()` to perform inversions:
+`mrhs` controls multi-right-hand-side batching, and `restart` applies recursive residual correction through `invertMultiSrcRestart()`.
+
+### MPI gather-scatter helpers
+
+`pyquda_utils.core` also contains helpers for collecting lattice-shaped NumPy arrays over MPI:
+- `gatherLattice2(data, tzyx, reduce_op="sum", root=0)`
+- `scatterLattice(data_all, tzyx, root=0)`
+- `gatherScatterLattice(data, tzyx, reduce_op="sum", root=0)`
+- `gatherLattice(data, axes, reduce_op="sum", root=0)`
+
+`gatherLattice2()` / `gatherScatterLattice()` support `sum`, `mean`, `prod`, `max`, and `min`.
+
+### Deprecated compatibility layer
+
+The following names are still re-exported from `pyquda_utils.core` for backward compatibility, but new code should avoid them:
+
+| Deprecated name | Use instead |
+| --- | --- |
+| `getDslash()` | `getDirac()`, `getWilson()`, or `getClover()` |
+| `getStaggeredDslash()` | `getStaggeredDirac()`, `getStaggered()`, or `getHISQ()` |
+| `invert12()` | `invert()` or `invertPropagator()` |
+| `smear()` | `LatticeGauge.stoutSmear()` |
+| `smear4()` | `LatticeGauge.hypSmear()` or `LatticeGauge.stoutSmear()` |
+| `cb2()` | `evenodd()` |
+
+## Module `pyquda_plugins.pycontract`
+
+The `pycontract` plugin ships a high-level Python wrapper around the generated Cython bindings. The canonical usage is reflected in [`tests/test_pycontract.py`](https://github.com/CLQCD/PyQUDA/blob/master/tests/test_pycontract.py).
+
+### Initialize the plugin
+
+Initialize PyQUDA first, then initialize the plugin:
 ```python
-from pyquda_utils.core import invert, invertStaggered
+from pyquda_utils import core
+from pyquda_plugins import pycontract
 
-wilson_dirac.loadGauge(gauge)
-wilson_propag = invert(wilson_dirac, source_type="point", t_srce=[0, 0, 0, 0])
-
-hisq_dirac.loadGauge(gauge)
-hisq_propag = invertStaggered(hisq_dirac, source_type="point", t_srce=[0, 0, 0, 0])
+core.init(resource_path=".cache/quda")
+pycontract.init()
 ```
 
-To invert on an existing propagator (e.g., for sequential sources):
+Unlike the low-level generated binding, `pycontract.init()` does not take a device id. It reads the current device from the initialized PyQUDA runtime.
+
+### Meson and baryon contractions
+
+Typical usage:
 ```python
-from pyquda_utils.core import invertPropagator, invertStaggeredPropagator
+from pyquda_utils import core, gamma, io
+from pyquda_plugins import pycontract
 
-wilson_seq_propag = invertPropagator(wilson_dirac, point_source)
-hisq_seq_propag = invertStaggeredPropagator(hisq_dirac, stag_source)
+propag = io.readQIOPropagator("pt_prop_0")
+propag.toDevice()
+
+gamma_2 = gamma.Gamma(2)
+gamma_4 = gamma.Gamma(8)
+gamma_5 = gamma.Gamma(15)
+C = gamma_2 @ gamma_4
+CG_A = C @ gamma_4 @ gamma_5
+CG_B = C @ gamma_5
+Pp = (gamma.Gamma(0) + gamma_4) / 2
+
+meson = pycontract.mesonTwoPoint(propag, propag, CG_A, CG_B)
+all_sink = pycontract.mesonAllSinkTwoPoint(propag, propag, CG_B)
+baryon = pycontract.baryonTwoPoint(
+    propag,
+    propag,
+    propag,
+    pycontract.BaryonContractType.IK_JL_NM,
+    CG_A,
+    CG_B,
+    Pp,
+)
 ```
 
-The `mrhs` parameter enables multi-right-hand-side solving, and `restart` controls the number of solver restarts.
+Current high-level wrapper functions:
+- `mesonTwoPoint(propag_a, propag_b, gamma_ab, gamma_dc) -> LatticeComplex`
+- `mesonAllSinkTwoPoint(propag_a, propag_b, gamma_dc) -> MultiLatticeComplex`
+- `mesonAllSourceTwoPoint(propag_a, propag_b, gamma_ab) -> MultiLatticeComplex`
+- `baryonDiquark(propag_i, propag_j, gamma_ij, gamma_kl) -> LatticePropagator`
+- `baryonTwoPoint(propag_i, propag_j, propag_n, contract_type, gamma_ij, gamma_kl, gamma_mn) -> LatticeComplex`
+- `baryonGeneralTwoPoint(propag_i, propag_j, propag_n, contract_type, gamma_ij, gamma_kl, project_mn) -> LatticeComplex`
+- `baryonSequentialTwoPoint(propag_i, propag_j, propag_n, contract_type, sequential_type, gamma_ij, gamma_kl, gamma_mn) -> LatticePropagator`
+- `baryonTwoPoint_v2(propag_i, propag_j, propag_m, contract_type, gamma_ij, gamma_kl, gamma_mn) -> LatticeComplex`
+
+`gamma_mn` can be either a `Gamma` or a `Projector`. The wrapper expands `Projector` values into the corresponding linear combination of `Gamma` contractions automatically.
